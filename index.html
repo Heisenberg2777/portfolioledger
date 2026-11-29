@@ -152,8 +152,8 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
   <div class="card scroll">
     <table id="holdTbl">
       <thead><tr>
-        <th>Ticker</th><th>Platform</th><th>Account</th><th>Class</th>
-        <th class="n">Units</th><th class="n">Avg cost</th><th class="n">Cost FX</th>
+        <th>Ticker</th><th>Platform</th><th>Account</th><th>Class</th><th>Ccy</th>
+        <th class="n">Units</th><th class="n">Avg cost</th>
         <th class="n">Price</th><th class="n">Manual px</th><th class="n">Day</th>
         <th class="n">Value SGD</th><th class="n">Cost SGD</th><th class="n">P/L SGD</th><th class="n">P/L %</th><th class="n">Wt</th><th></th>
       </tr></thead>
@@ -164,7 +164,7 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
   <div class="controls">
     <input class="txt" id="newTicker" placeholder="Yahoo symbol, e.g. NVDA, ES3.SI" style="max-width:240px">
     <button id="addRow">Add holding</button>
-    <span class="note">Yahoo symbols: LSE uses <span class="num">.L</span> (CSPX.L), SGX uses <span class="num">.SI</span> (D05.SI). Cost FX = SGD per 1 unit of the listing currency at purchase; blank uses today's rate.</span>
+    <span class="note">Yahoo symbols: LSE uses <span class="num">.L</span> (CSPX.L), SGX uses <span class="num">.SI</span> (D05.SI). Enter average cost in the listing currency (USD for CSPX/VWRA/EIMI/GOOGL, SGD for D05). SGD values use today's FX for both value and cost, so P/L excludes FX gain/loss.</span>
   </div>
 </section>
 
@@ -177,8 +177,8 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
       <div class="fields">
         <label>Savings account<input data-k="cash.savings" type="number" step="100"></label>
         <label>Savings rate %<input data-k="cash.savingsRate" type="number" step="0.05"></label>
-        <label>Money market fund<input data-k="cash.mmf" type="number" step="100"></label>
-        <label>MMF yield %<input data-k="cash.mmfRate" type="number" step="0.05"></label>
+        <label>Syfe Cash+ (MMF)<input data-k="cash.mmf" type="number" step="100"></label>
+        <label>Syfe Cash+ yield %<input data-k="cash.mmfRate" type="number" step="0.05"></label>
       </div>
     </div>
     <div class="card panel">
@@ -186,10 +186,10 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
       <div class="fields">
         <label>SRS cash (uninvested)<input data-k="cash.srsCash" type="number" step="100"></label>
         <label>SRS cash rate %<input data-k="cash.srsCashRate" type="number" step="0.05"></label>
-        <label>SRS other assets<input data-k="cash.srsOther" type="number" step="100" title="Unit trusts, insurance etc. not listed in holdings"></label>
-        <label>SRS other return %<input data-k="cash.srsOtherRate" type="number" step="0.1"></label>
+        <label>FSMOne bond fund (SRS)<input data-k="cash.srsOther" type="number" step="100" title="Current market value from FSMOne"></label>
+        <label>Bond fund return %<input data-k="cash.srsOtherRate" type="number" step="0.1"></label>
       </div>
-      <p class="note">ETFs bought through SRS: set Account = SRS in the holdings table and they count here.</p>
+      <p class="note">Enter the bond fund's current market value from FSMOne. Any ETFs bought through SRS: set Account = SRS in the holdings table and they count here too.</p>
     </div>
     <div class="card panel">
       <span class="eyebrow" style="color:var(--t3)">Tier 3 · CPF</span>
@@ -253,8 +253,8 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
         <label>CPF MA / month<input data-k="plan.maMonthly" type="number" step="10"></label>
         <label>Monthly expenses<input data-k="plan.expenses" type="number" step="100"></label>
       </div>
-      <p class="note">Cash saving is split between savings and MMF by the ratio below.</p>
-      <label>% of cash saving into MMF<input data-k="plan.mmfShare" type="number" step="5" min="0" max="100"></label>
+      <p class="note">Cash saving is split between the savings account and Syfe Cash+ by the ratio below.</p>
+      <label>% of cash saving into Syfe Cash+<input data-k="plan.mmfShare" type="number" step="5" min="0" max="100"></label>
     </div>
     <div class="card panel">
       <span class="eyebrow">Assumptions</span>
@@ -373,7 +373,7 @@ const SAMPLE = {
     {id:4, ticker:'D05.SI', platform:'Moomoo', account:'Cash', cls:'SG Equity',     units:300, cost:38,   costFx:'',   manual:''},
     {id:5, ticker:'GOOG',   platform:'Moomoo', account:'Cash', cls:'Single Stock',  units:15,  cost:170,  costFx:1.35, manual:''}
   ],
-  cash: {savings:30000, savingsRate:2.0, mmf:20000, mmfRate:2.2, srsCash:5000, srsCashRate:0.05, srsOther:0, srsOtherRate:4,
+  cash: {savings:30000, savingsRate:2.0, mmf:20000, mmfRate:2.2, srsCash:5000, srsCashRate:0.05, srsOther:0, srsOtherRate:3.5,
          cpfOA:40000, cpfOARate:2.5, cpfSA:25000, cpfSARate:4.0, cpfMA:20000, cpfMARate:4.0},
   plan: {dca:1500, saveMonthly:1500, oaMonthly:1200, saMonthly:400, maMonthly:500, expenses:3000, mmfShare:50,
          eqReturn:7, srsTopup:15300, efMonths:6, srsInvest:'1', houseCash:160000, houseOA:70000, houseYear:2031},
@@ -503,9 +503,8 @@ function holdingCalc(h){
   const rate = ccy==='SGD' ? 1 : (fx[ccy] || null);
   const price = manual ?? (isFinite(p.price) ? p.price : null);
   const units = num(h.units), cost = num(h.cost);
-  const costFx = ccy==='SGD' ? 1 : (num(h.costFx) > 0 ? num(h.costFx) : rate);
   const value = (price!=null && rate) ? units*price*rate : null;
-  const costSgd = costFx ? units*cost*costFx : null;
+  const costSgd = rate ? units*cost*rate : null;   // today's FX: P/L excludes FX gain/loss
   const pl = (value!=null && costSgd!=null) ? value - costSgd : null;
   const day = (!manual && isFinite(p.prev) && p.prev && isFinite(p.price)) ? (p.price-p.prev)/p.prev : null;
   const dayAbs = (day!=null && value!=null) ? value - value/(1+day) : 0;
@@ -522,9 +521,9 @@ function compute(){
   const allEq = liquidEq + srsEq + cpfisEq;
   const buckets = [
     {tier:1, name:'Savings account', access:'Same day', v:num(C.savings)},
-    {tier:1, name:'Money market fund', access:'T+1 to T+2 redemption', v:num(C.mmf)},
+    {tier:1, name:'Syfe Cash+ (MMF)', access:'T+1 to T+2 redemption', v:num(C.mmf)},
     {tier:2, name:'Listed equities (cash account)', access:'T+2 settlement, market price', v:liquidEq},
-    {tier:3, name:'SRS (cash + investments)', access:'5% penalty + fully taxable if withdrawn before statutory age', v:num(C.srsCash)+num(C.srsOther)+srsEq},
+    {tier:3, name:'SRS (cash + FSMOne bond fund)', access:'5% penalty + fully taxable if withdrawn before statutory age', v:num(C.srsCash)+num(C.srsOther)+srsEq},
     {tier:3, name:'CPF OA (incl. CPFIS)', access:'Housing, education, CPFIS only', v:num(C.cpfOA)+cpfisEq},
     {tier:3, name:'CPF SA', access:'Retirement; locked until 55', v:num(C.cpfSA)},
     {tier:3, name:'CPF MA', access:'Approved medical use only', v:num(C.cpfMA)}
@@ -547,9 +546,9 @@ function renderHoldings(){
       <td class="in"><input class="txt" data-f="platform" value="${esc(h.platform)}" style="width:80px" aria-label="Platform"></td>
       <td class="in"><select data-f="account" aria-label="Account">${ACCOUNTS.map(a=>`<option${a===h.account?' selected':''}>${a}</option>`).join('')}</select></td>
       <td class="in"><select data-f="cls" aria-label="Class">${CLASSES.map(a=>`<option${a===h.cls?' selected':''}>${a}</option>`).join('')}</select></td>
+      <td class="num muted" data-o="ccy">—</td>
       <td class="in"><input type="number" step="any" data-f="units" value="${esc(h.units)}" aria-label="Units"></td>
       <td class="in"><input type="number" step="any" data-f="cost" value="${esc(h.cost)}" aria-label="Average cost"></td>
-      <td class="in"><input type="number" step="any" data-f="costFx" value="${esc(h.costFx)}" placeholder="today" style="width:72px" aria-label="Cost FX"></td>
       <td class="n" data-o="price">—</td>
       <td class="in"><input type="number" step="any" data-f="manual" value="${esc(h.manual)}" placeholder="—" style="width:80px" aria-label="Manual price"></td>
       <td class="n" data-o="day">—</td>
@@ -568,6 +567,7 @@ function updateHoldingCells(R){
     const tr = rows[i]; if(!tr) return; const c = x.c;
     const o = k => tr.querySelector(`[data-o="${k}"]`);
     const badge = {live:'<span class="badge b-live">live</span>', man:'<span class="badge b-man">manual</span>', stale:'<span class="badge b-err">stale</span>', err:'<span class="badge b-err">no data</span>', none:''}[c.src];
+    o('ccy').textContent = c.ccy;
     o('price').innerHTML = c.price!=null ? `${badge} ${esc(c.ccy)} ${plain(c.price)}` : (badge || '—');
     o('day').innerHTML = c.day!=null ? `<span class="${cls(c.day)}">${pct(c.day,2,true)}</span>` : '—';
     o('value').textContent = c.value!=null ? sgd(c.value) : '—';
@@ -650,9 +650,9 @@ function project(R){
   const share = Math.min(Math.max(num(P.mmfShare),0),100)/100;
   const items = [
     {name:'Savings account', tier:1, v0:num(C.savings), r:mr(C.savingsRate), m:num(P.saveMonthly)*(1-share)},
-    {name:'Money market fund', tier:1, v0:num(C.mmf), r:mr(C.mmfRate), m:num(P.saveMonthly)*share},
+    {name:'Syfe Cash+ (MMF)', tier:1, v0:num(C.mmf), r:mr(C.mmfRate), m:num(P.saveMonthly)*share},
     {name:'Listed equities (cash a/c)', tier:2, v0:R.liquidEq, r:mr(P.eqReturn), m:num(P.dca)},
-    {name:'SRS', tier:3, v0:num(C.srsCash)+num(C.srsOther)+R.srsEq, r:0, m:0, srs:true},
+    {name:'SRS (incl. FSMOne bond fund)', tier:3, v0:num(C.srsCash)+num(C.srsOther)+R.srsEq, r:0, m:0, srs:true},
     {name:'CPF OA (incl. CPFIS)', tier:3, v0:num(C.cpfOA)+R.cpfisEq, r:mr(C.cpfOARate), m:num(P.oaMonthly)},
     {name:'CPF SA', tier:3, v0:num(C.cpfSA), r:mr(C.cpfSARate), m:num(P.saMonthly)},
     {name:'CPF MA', tier:3, v0:num(C.cpfMA), r:mr(C.cpfMARate), m:num(P.maMonthly)}
