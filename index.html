@@ -1,0 +1,907 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Portfolio Ledger</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: one ledger column; summary strip on top, then holdings → balances → liquidity → allocation → 2027 plan */
+:root{
+  --bg:#f3f5f6; --surface:#ffffff; --sunk:#eef1f3; --fg:#13202a; --muted:#5a6a76; --line:#d9e0e5;
+  --accent:#0d6466; --accent-soft:#e1efef; --pos:#17794a; --neg:#b3261e; --warn:#a15c00;
+  --t1:#2b8a9c; --t2:#4f5bbd; --t3:#b27a2a;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f1519; --surface:#161e23; --sunk:#1c262c; --fg:#e3e9ed; --muted:#93a3ae; --line:#2a363e;
+  --accent:#4fb3b0; --accent-soft:#17302f; --pos:#4cc387; --neg:#f2766b; --warn:#e3a54a;
+  --t1:#4fb8c9; --t2:#8c95ec; --t3:#d9a456; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f1519; --surface:#161e23; --sunk:#1c262c; --fg:#e3e9ed; --muted:#93a3ae; --line:#2a363e;
+  --accent:#4fb3b0; --accent-soft:#17302f; --pos:#4cc387; --neg:#f2766b; --warn:#e3a54a;
+  --t1:#4fb8c9; --t2:#8c95ec; --t3:#d9a456; color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font:14px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
+.wrap{max-width:1180px;margin:0 auto;padding-block:24px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:28px}
+h1,h2,h3{margin:0;text-wrap:balance}
+h1{font-size:20px;font-weight:600;letter-spacing:-.01em}
+h2{font-size:15px;font-weight:600}
+.eyebrow{font:500 11px/1 var(--sans);text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.num,td.n,th.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+.pos{color:var(--pos)} .neg{color:var(--neg)} .warnc{color:var(--warn)}
+button{font:500 13px var(--sans);border:1px solid var(--line);background:var(--surface);color:var(--fg);padding:7px 12px;border-radius:6px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--surface)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+input,select{font:13px var(--mono);font-variant-numeric:tabular-nums;color:var(--fg);background:var(--sunk);border:1px solid transparent;border-radius:4px;padding:5px 7px;width:100%;min-width:0}
+input:hover,select:hover{border-color:var(--line)}
+input.txt{font-family:var(--sans)}
+label{display:grid;gap:4px;font-size:12px;color:var(--muted)}
+
+/* header */
+header.top{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:18px}
+.nav{display:grid;gap:6px}
+.nav .big{font:600 34px/1.05 var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.nav .sub{display:flex;gap:14px;flex-wrap:wrap;font-size:13px}
+.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.status{font-size:12px;color:var(--muted)}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--muted);margin-right:6px;vertical-align:1px}
+.dot.ok{background:var(--pos)} .dot.err{background:var(--neg)} .dot.busy{background:var(--warn)}
+.toggle{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.toggle input{width:auto}
+
+/* summary strip */
+.strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.strip>div{background:var(--surface);padding:12px 14px;display:grid;gap:4px}
+.strip .v{font:600 18px var(--mono);font-variant-numeric:tabular-nums}
+.strip .s{font-size:12px;color:var(--muted)}
+.strip .bar{height:4px;border-radius:2px;margin-bottom:4px}
+
+section{display:grid;gap:12px;min-width:0}
+.sec-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:8px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th,td{padding:7px 10px;text-align:left;white-space:nowrap;border-bottom:1px solid var(--line)}
+th{font:500 11px var(--sans);text-transform:uppercase;letter-spacing:.06em;color:var(--muted);background:var(--sunk)}
+th.n,td.n{text-align:right}
+tr.sub td{background:var(--sunk);font-weight:600}
+tr.total td{border-top:2px solid var(--fg);font-weight:700;border-bottom:none}
+tr:last-child td{border-bottom:none}
+td.in{padding:3px 4px}
+td.in input{width:92px} td.in input.w-t{width:86px} td.in select{width:auto}
+.tick{font:600 13px var(--mono)}
+.badge{display:inline-block;font:500 10px var(--sans);padding:2px 6px;border-radius:3px;letter-spacing:.04em;text-transform:uppercase}
+.b-live{background:var(--accent-soft);color:var(--accent)}
+.b-man{background:var(--sunk);color:var(--warn)}
+.b-err{background:var(--sunk);color:var(--neg)}
+.rm{border:none;background:none;color:var(--muted);padding:2px 6px;font-size:16px;line-height:1}
+.rm:hover{color:var(--neg)}
+
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.panel{padding:14px 16px;display:grid;gap:10px;align-content:start}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.note{font-size:12px;color:var(--muted);line-height:1.45;max-width:70ch}
+.banner{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:var(--accent-soft);border:1px solid var(--line);border-radius:8px;padding:10px 14px;font-size:13px}
+
+/* liquidity ladder bar */
+.ladder{display:flex;height:28px;border-radius:5px;overflow:hidden;background:var(--sunk)}
+.ladder>div{min-width:0;transition:flex-basis .3s}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+
+/* allocation bars */
+.alloc-row{display:grid;grid-template-columns:110px minmax(0,1fr) 120px;gap:10px;align-items:center;font-size:13px}
+.alloc-track{position:relative;height:14px;background:var(--sunk);border-radius:3px}
+.alloc-fill{position:absolute;inset:0 auto 0 0;background:var(--accent);border-radius:3px;opacity:.85}
+.alloc-tgt{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--fg)}
+
+.progress{height:8px;background:var(--sunk);border-radius:4px;overflow:hidden}
+.progress>div{height:100%;background:var(--accent)}
+.goal{display:grid;gap:6px}
+.goal .row{display:flex;justify-content:space-between;font-size:13px;gap:8px}
+
+.pill{display:inline-block;font:500 11px var(--sans);padding:2px 8px;border-radius:10px;background:var(--sunk)}
+.pill.ok{background:var(--accent-soft);color:var(--pos)} .pill.bad{color:var(--neg)} .pill.warn{color:var(--warn)}
+tr.hl td{background:var(--accent-soft)}
+#houseCostTbl td:first-child,#houseLoanTbl td:first-child{white-space:normal;min-width:150px}
+.grid2.house{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
+@media (max-width:860px){.grid2.house{grid-template-columns:1fr}}
+footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding-top:14px;display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;align-items:center}
+@media (max-width:860px){.strip{grid-template-columns:repeat(2,minmax(0,1fr))}.grid3{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}}
+@media (max-width:420px){.fields{grid-template-columns:1fr}.alloc-row{grid-template-columns:84px minmax(0,1fr) 96px}.nav .big{font-size:28px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <div class="nav">
+    <span class="eyebrow">Total net worth tracked · SGD</span>
+    <span class="big" id="navTotal">—</span>
+    <div class="sub"><span id="navDay" class="num">—</span><span id="navPL" class="num">—</span></div>
+  </div>
+  <div class="controls">
+    <span class="status"><span class="dot" id="statusDot"></span><span id="statusText">Prices not loaded</span></span>
+    <label class="toggle"><input type="checkbox" id="autoRefresh"> Auto 60s</label>
+    <button class="primary" id="refreshBtn">Refresh prices</button>
+  </div>
+</header>
+
+<div class="banner" id="sampleBanner" hidden>
+  <span>These are <strong>sample figures</strong>. Replace units, costs and balances with your own. Everything saves in this browser.</span>
+  <button id="clearSample">Clear sample values</button>
+</div>
+
+<div class="strip" id="strip"></div>
+
+<!-- HOLDINGS -->
+<section>
+  <div class="sec-head">
+    <h2>Listed holdings</h2>
+    <span class="muted" style="font-size:12px">Prices from Yahoo Finance, ~15 min delayed for LSE/SGX. Type a manual price to override.</span>
+  </div>
+  <div class="card scroll">
+    <table id="holdTbl">
+      <thead><tr>
+        <th>Ticker</th><th>Platform</th><th>Account</th><th>Class</th>
+        <th class="n">Units</th><th class="n">Avg cost</th><th class="n">Cost FX</th>
+        <th class="n">Price</th><th class="n">Manual px</th><th class="n">Day</th>
+        <th class="n">Value SGD</th><th class="n">Cost SGD</th><th class="n">P/L SGD</th><th class="n">P/L %</th><th class="n">Wt</th><th></th>
+      </tr></thead>
+      <tbody></tbody>
+      <tfoot></tfoot>
+    </table>
+  </div>
+  <div class="controls">
+    <input class="txt" id="newTicker" placeholder="Yahoo symbol, e.g. NVDA, ES3.SI" style="max-width:240px">
+    <button id="addRow">Add holding</button>
+    <span class="note">Yahoo symbols: LSE uses <span class="num">.L</span> (CSPX.L), SGX uses <span class="num">.SI</span> (D05.SI). Cost FX = SGD per 1 unit of the listing currency at purchase; blank uses today's rate.</span>
+  </div>
+</section>
+
+<!-- BALANCES -->
+<section>
+  <div class="sec-head"><h2>Cash, SRS and CPF balances</h2><span class="muted" style="font-size:12px">All SGD. Rates are annual %.</span></div>
+  <div class="grid3">
+    <div class="card panel">
+      <span class="eyebrow" style="color:var(--t1)">Tier 1 · Cash</span>
+      <div class="fields">
+        <label>Savings account<input data-k="cash.savings" type="number" step="100"></label>
+        <label>Savings rate %<input data-k="cash.savingsRate" type="number" step="0.05"></label>
+        <label>Money market fund<input data-k="cash.mmf" type="number" step="100"></label>
+        <label>MMF yield %<input data-k="cash.mmfRate" type="number" step="0.05"></label>
+      </div>
+    </div>
+    <div class="card panel">
+      <span class="eyebrow" style="color:var(--t3)">Tier 3 · SRS</span>
+      <div class="fields">
+        <label>SRS cash (uninvested)<input data-k="cash.srsCash" type="number" step="100"></label>
+        <label>SRS cash rate %<input data-k="cash.srsCashRate" type="number" step="0.05"></label>
+        <label>SRS other assets<input data-k="cash.srsOther" type="number" step="100" title="Unit trusts, insurance etc. not listed in holdings"></label>
+        <label>SRS other return %<input data-k="cash.srsOtherRate" type="number" step="0.1"></label>
+      </div>
+      <p class="note">ETFs bought through SRS: set Account = SRS in the holdings table and they count here.</p>
+    </div>
+    <div class="card panel">
+      <span class="eyebrow" style="color:var(--t3)">Tier 3 · CPF</span>
+      <div class="fields">
+        <label>Ordinary (OA)<input data-k="cash.cpfOA" type="number" step="100"></label>
+        <label>OA rate %<input data-k="cash.cpfOARate" type="number" step="0.05"></label>
+        <label>Special (SA)<input data-k="cash.cpfSA" type="number" step="100"></label>
+        <label>SA rate %<input data-k="cash.cpfSARate" type="number" step="0.05"></label>
+        <label>MediSave (MA)<input data-k="cash.cpfMA" type="number" step="100"></label>
+        <label>MA rate %<input data-k="cash.cpfMARate" type="number" step="0.05"></label>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- LIQUIDITY -->
+<section>
+  <div class="sec-head"><h2>Liquidity ladder</h2><span class="muted" style="font-size:12px">Ranked by how fast each SGD can reach your bank account</span></div>
+  <div class="card panel">
+    <div class="ladder" id="ladderBar"></div>
+    <div class="legend">
+      <span><i class="sw" style="background:var(--t1)"></i>Tier 1 · Same day to T+1</span>
+      <span><i class="sw" style="background:var(--t2)"></i>Tier 2 · T+2 market sale, price risk</span>
+      <span><i class="sw" style="background:var(--t3)"></i>Tier 3 · Restricted / purpose-locked</span>
+    </div>
+  </div>
+  <div class="card scroll">
+    <table id="liqTbl">
+      <thead><tr><th>Tier</th><th>Bucket</th><th>Access</th><th class="n">Balance SGD</th><th class="n">% of total</th><th class="n">Cumulative</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ALLOCATION -->
+<section>
+  <div class="sec-head"><h2>Equity allocation vs target</h2><span class="muted" style="font-size:12px">All listed holdings incl. SRS-held. Bar = current, black tick = target.</span></div>
+  <div class="grid2">
+    <div class="card panel" id="allocPanel"></div>
+    <div class="card panel">
+      <span class="eyebrow">Target weights (%) — edit to suit</span>
+      <div class="fields" id="targetFields"></div>
+      <div class="note" id="targetSum"></div>
+      <span class="eyebrow" style="margin-top:6px">Trading-currency exposure (all assets)</span>
+      <div id="ccyPanel" style="display:grid;gap:6px"></div>
+    </div>
+  </div>
+</section>
+
+<!-- PLAN -->
+<section>
+  <div class="sec-head"><h2 id="planTitle">2027 plan</h2><span class="muted" style="font-size:12px" id="planSub"></span></div>
+  <div class="grid3">
+    <div class="card panel">
+      <span class="eyebrow">Monthly flows (SGD)</span>
+      <div class="fields">
+        <label>Equity DCA / month<input data-k="plan.dca" type="number" step="100"></label>
+        <label>Cash saving / month<input data-k="plan.saveMonthly" type="number" step="100"></label>
+        <label>CPF OA / month<input data-k="plan.oaMonthly" type="number" step="10"></label>
+        <label>CPF SA / month<input data-k="plan.saMonthly" type="number" step="10"></label>
+        <label>CPF MA / month<input data-k="plan.maMonthly" type="number" step="10"></label>
+        <label>Monthly expenses<input data-k="plan.expenses" type="number" step="100"></label>
+      </div>
+      <p class="note">Cash saving is split between savings and MMF by the ratio below.</p>
+      <label>% of cash saving into MMF<input data-k="plan.mmfShare" type="number" step="5" min="0" max="100"></label>
+    </div>
+    <div class="card panel">
+      <span class="eyebrow">Assumptions</span>
+      <div class="fields">
+        <label>Equity return % p.a.<input data-k="plan.eqReturn" type="number" step="0.5"></label>
+        <label>SRS top-up (Dec)<input data-k="plan.srsTopup" type="number" step="100"></label>
+        <label>Emergency months target<input data-k="plan.efMonths" type="number" step="1"></label>
+        <label>SRS top-up invested in equity?<select data-k="plan.srsInvest"><option value="1">Yes</option><option value="0">No, cash</option></select></label>
+      </div>
+      <p class="note">House target, price and loan settings are in <a href="#house" style="color:var(--accent)">House purchase plan</a> below.</p>
+    </div>
+    <div class="card panel" id="goalPanel"></div>
+  </div>
+  <div class="card scroll">
+    <table id="projTbl">
+      <thead><tr><th>Bucket</th><th>Tier</th><th class="n">Now</th><th class="n">Contributions</th><th class="n">Growth</th><th class="n" id="projEndHead">End</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <div class="card panel">
+    <span class="eyebrow">Where the next 12 months of DCA should go</span>
+    <div class="scroll"><table id="dcaTbl"><thead><tr><th>Class</th><th class="n">Current</th><th class="n">Target</th><th class="n">Drift</th><th class="n">Suggested buy SGD</th><th class="n">Per month</th></tr></thead><tbody></tbody></table></div>
+    <p class="note">New money is directed to underweight classes first, so you rebalance without selling (no realised loss, no extra fees). The projection uses monthly compounding at the rates you set; CPF extra interest on the first S$60k is not included, so CPF figures are slightly conservative.</p>
+  </div>
+</section>
+
+<!-- HOUSE -->
+<section id="house">
+  <div class="sec-head"><h2>House purchase plan</h2><span class="muted" style="font-size:12px" id="houseSub"></span></div>
+  <div class="grid3">
+    <div class="card panel">
+      <span class="eyebrow">Property</span>
+      <div class="fields">
+        <label>Target price (today's S$)<input data-k="house.price" type="number" step="10000"></label>
+        <label>Price growth % p.a.<input data-k="house.growth" type="number" step="0.5"></label>
+        <label>Purchase year<input data-k="house.year" type="number" step="1"></label>
+        <label>Purchase month (1–12)<input data-k="house.month" type="number" step="1" min="1" max="12"></label>
+        <label>Property type<select data-k="house.type"><option value="private">Private condo / landed</option><option value="ec">Executive condo (new)</option><option value="hdb">HDB resale</option></select></label>
+        <label>Residency (main buyer)<select data-k="house.residency"><option value="SC">Singapore Citizen</option><option value="PR">Singapore PR</option><option value="FR">Foreigner</option></select></label>
+        <label>Homes already owned<input data-k="house.owned" type="number" step="1" min="0"></label>
+        <label>Housing loans outstanding<input data-k="house.loansOut" type="number" step="1" min="0"></label>
+      </div>
+    </div>
+    <div class="card panel">
+      <span class="eyebrow">Loan and costs</span>
+      <div class="fields">
+        <label>Lender<select data-k="house.lender"><option value="bank">Bank loan</option><option value="hdb">HDB loan (HDB only)</option></select></label>
+        <label>Tenure (years)<input data-k="house.tenure" type="number" step="1"></label>
+        <label>Interest rate % (actual)<input data-k="house.rate" type="number" step="0.05"></label>
+        <label>Stress-test rate %<input data-k="house.stress" type="number" step="0.05" placeholder="auto"></label>
+        <label>Legal, valuation, misc<input data-k="house.legal" type="number" step="500"></label>
+        <label>Renovation + furnishing<input data-k="house.reno" type="number" step="1000"></label>
+        <label>Pay stamp duty from<select data-k="house.stampFrom"><option value="cash">Cash</option><option value="cpf">CPF OA</option></select></label>
+        <label>OA to keep after purchase<input data-k="house.oaBuffer" type="number" step="1000"></label>
+      </div>
+      <label>Count liquid equities toward house cash?<select data-k="house.useEquity"><option value="0">No, house is cash + CPF only</option><option value="1">Yes, sell equities if needed</option></select></label>
+    </div>
+    <div class="card panel">
+      <span class="eyebrow">Buyers and income</span>
+      <div class="fields">
+        <label>Your age now<input data-k="house.ageNow" type="number" step="1"></label>
+        <label>Income growth % p.a.<input data-k="house.incomeGrowth" type="number" step="0.5"></label>
+        <label>Your gross income / mo<input data-k="house.income" type="number" step="100"></label>
+        <label>Co-buyer gross / mo<input data-k="house.coIncome" type="number" step="100"></label>
+        <label>Other debt payments / mo<input data-k="house.debts" type="number" step="50"></label>
+        <label>Co-buyer CPF OA now<input data-k="house.coOA" type="number" step="1000"></label>
+        <label>Co-buyer OA / mo<input data-k="house.coOAMonthly" type="number" step="50"></label>
+        <label>Co-buyer cash now<input data-k="house.coCash" type="number" step="1000"></label>
+        <label>Co-buyer cash saving / mo<input data-k="house.coCashMonthly" type="number" step="100"></label>
+      </div>
+      <p class="note">Your own cash, OA and monthly flows come from the balances and 2027 plan above. Your emergency fund is held back and not spent on the house.</p>
+    </div>
+  </div>
+  <div class="grid2 house">
+    <div class="card scroll"><table id="houseCostTbl"><thead><tr><th>Upfront at purchase</th><th class="n">SGD</th><th class="n">Running</th></tr></thead><tbody></tbody></table></div>
+    <div class="card scroll"><table id="houseLoanTbl"><thead><tr><th>Loan and affordability</th><th class="n">Value</th></tr></thead><tbody></tbody></table></div>
+  </div>
+  <div class="card scroll">
+    <table id="houseYearTbl">
+      <thead><tr><th>Buy in</th><th>Age</th><th class="n">Price</th><th class="n">Cash needed</th><th class="n">Cash available</th><th class="n">OA available</th><th class="n">Cash gap</th><th class="n">TDSR</th><th>Status</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <p class="note" id="houseNote"></p>
+  <p class="note">Rules used (as at Nov 2026): BSD 1–6% tiers from 15 Feb 2023; ABSD from 27 Apr 2023 (citizen 0/20/30%, PR 5/30/35%, foreigner 60%); bank LTV 75% for a first loan (55% if tenure over 30 years, 25 for HDB, or loan runs past age 65), minimum 5% cash (10% on the reduced LTV), 25% cash with an existing loan; HDB loan LTV 75%; TDSR 55%; MSR 30% for HDB and new ECs; stress-test rate 4% for private (3% HDB loans). For private property, CPF use beyond the Valuation Limit requires setting aside the Basic Retirement Sum. Rules change: check IRAS, MAS and CPF before committing.</p>
+</section>
+
+<footer>
+  <span>Data stays in this browser (localStorage). Back it up with Export.</span>
+  <span class="controls">
+    <button id="exportBtn">Export JSON</button>
+    <label class="toggle" style="cursor:pointer"><button id="importBtn" type="button">Import JSON</button><input type="file" id="importFile" accept="application/json" hidden></label>
+    <button id="resetBtn">Reset to sample</button>
+  </span>
+</footer>
+</div>
+
+<script>
+(() => {
+'use strict';
+const STORE = 'portfolio-ledger-v1';
+const CLASSES = ['US Equity','Global Equity','EM Equity','SG Equity','Single Stock'];
+const ACCOUNTS = ['Cash','SRS','CPFIS'];
+
+const SAMPLE = {
+  sample: true,
+  holdings: [
+    {id:1, ticker:'CSPX.L', platform:'IBKR',   account:'Cash', cls:'US Equity',     units:40,  cost:560,  costFx:1.35, manual:''},
+    {id:2, ticker:'VWRA.L', platform:'IBKR',   account:'Cash', cls:'Global Equity', units:150, cost:128,  costFx:1.35, manual:''},
+    {id:3, ticker:'EIMI.L', platform:'IBKR',   account:'Cash', cls:'EM Equity',     units:100, cost:33,   costFx:1.35, manual:''},
+    {id:4, ticker:'D05.SI', platform:'Moomoo', account:'Cash', cls:'SG Equity',     units:300, cost:38,   costFx:'',   manual:''},
+    {id:5, ticker:'GOOG',   platform:'Moomoo', account:'Cash', cls:'Single Stock',  units:15,  cost:170,  costFx:1.35, manual:''}
+  ],
+  cash: {savings:30000, savingsRate:2.0, mmf:20000, mmfRate:2.2, srsCash:5000, srsCashRate:0.05, srsOther:0, srsOtherRate:4,
+         cpfOA:40000, cpfOARate:2.5, cpfSA:25000, cpfSARate:4.0, cpfMA:20000, cpfMARate:4.0},
+  plan: {dca:1500, saveMonthly:1500, oaMonthly:1200, saMonthly:400, maMonthly:500, expenses:3000, mmfShare:50,
+         eqReturn:7, srsTopup:15300, efMonths:6, srsInvest:'1', houseCash:160000, houseOA:70000, houseYear:2031},
+  targets: {'US Equity':45, 'Global Equity':30, 'EM Equity':10, 'SG Equity':5, 'Single Stock':10},
+  house: {price:1000000, growth:2, year:2031, month:6, type:'private', residency:'SC', owned:0, loansOut:0,
+          lender:'bank', tenure:30, rate:2.8, stress:'', legal:5000, reno:60000, stampFrom:'cash', oaBuffer:20000, useEquity:'0',
+          ageNow:30, income:9000, coIncome:0, incomeGrowth:3, debts:0, coOA:0, coOAMonthly:0, coCash:0, coCashMonthly:0},
+  auto: false
+};
+
+const clone = o => JSON.parse(JSON.stringify(o));
+let state;
+try { state = JSON.parse(localStorage.getItem(STORE)) || clone(SAMPLE); } catch { state = clone(SAMPLE); }
+// backfill any missing keys after upgrades
+for (const k of ['cash','plan','targets','house']) state[k] = Object.assign({}, SAMPLE[k], state[k] || {});
+state.holdings = state.holdings || [];
+const save = () => { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch {} };
+
+const prices = {};   // ticker -> {price, prev, ccy, time, err}
+const fx = {SGD:1};  // ccy -> SGD per unit
+let lastOkProxy = 0;
+
+// ---------- helpers ----------
+const $ = s => document.querySelector(s);
+const num = v => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sgd = (v, dp=0) => (v<0?'−':'') + 'S$' + Math.abs(v).toLocaleString('en-SG',{minimumFractionDigits:dp, maximumFractionDigits:dp});
+const plain = (v, dp=2) => isFinite(v) ? v.toLocaleString('en-SG',{minimumFractionDigits:dp, maximumFractionDigits:dp}) : '—';
+const pct = (v, dp=1, sign=false) => isFinite(v) ? ((sign && v>0)?'+':'') + (v*100).toFixed(dp) + '%' : '—';
+const signed = (v) => (v>0?'+':'') + sgd(v);
+const cls = v => v>0.00001 ? 'pos' : v< -0.00001 ? 'neg' : '';
+const get = (path) => path.split('.').reduce((o,k)=>o?.[k], state);
+const set = (path, v) => { const ks = path.split('.'); const last = ks.pop(); ks.reduce((o,k)=>o[k], state)[last] = v; };
+
+// ---------- price fetch ----------
+const PROXIES = [
+  u => 'https://corsproxy.io/?url=' + encodeURIComponent(u),
+  u => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u),
+  u => 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(u),
+  u => u
+];
+async function fetchJSON(url, ms=9000){
+  const ctl = new AbortController(); const t = setTimeout(()=>ctl.abort(), ms);
+  try { const r = await fetch(url, {signal:ctl.signal, cache:'no-store'}); if(!r.ok) throw new Error('HTTP '+r.status); return await r.json(); }
+  finally { clearTimeout(t); }
+}
+async function yahoo(sym){
+  const base = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?interval=1d&range=5d`;
+  const order = [lastOkProxy, ...PROXIES.keys()].filter((v,i,a)=>a.indexOf(v)===i);
+  let lastErr;
+  for (const i of order){
+    try {
+      const j = await fetchJSON(PROXIES[i](base));
+      const m = j?.chart?.result?.[0]?.meta;
+      if (!m || !isFinite(m.regularMarketPrice)) throw new Error(j?.chart?.error?.description || 'No data');
+      lastOkProxy = i;
+      let price = m.regularMarketPrice, prev = m.chartPreviousClose ?? m.previousClose, ccy = m.currency || 'USD';
+      if (ccy === 'GBp' || ccy === 'GBX'){ price/=100; prev = prev!=null ? prev/100 : prev; ccy='GBP'; }
+      return {price, prev, ccy, time:(m.regularMarketTime||0)*1000};
+    } catch(e){ lastErr = e; }
+  }
+  throw lastErr || new Error('Failed');
+}
+
+let busy = false;
+async function refresh(){
+  if (busy) return; busy = true;
+  setStatus('busy','Fetching prices…');
+  const tickers = [...new Set(state.holdings.map(h=>h.ticker.trim()).filter(Boolean))];
+  const results = await Promise.allSettled(tickers.map(t=>yahoo(t)));
+  let ok=0, bad=0;
+  results.forEach((r,i)=>{
+    const t = tickers[i];
+    if (r.status==='fulfilled'){ prices[t] = r.value; ok++; }
+    else { prices[t] = Object.assign({}, prices[t]||{}, {err:true}); bad++; }
+  });
+  const ccys = [...new Set(Object.values(prices).map(p=>p.ccy).filter(c=>c && c!=='SGD'))];
+  if (!ccys.includes('USD')) ccys.push('USD');
+  const fxr = await Promise.allSettled(ccys.map(c=>yahoo(c+'SGD=X')));
+  fxr.forEach((r,i)=>{ if (r.status==='fulfilled') fx[ccys[i]] = r.value.price; });
+  busy = false;
+  const time = new Date().toLocaleTimeString('en-SG',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  if (bad===0) setStatus('ok', `Live · updated ${time} · USD/SGD ${plain(fx.USD||NaN,4)}`);
+  else if (ok>0) setStatus('err', `${ok} of ${tickers.length} loaded at ${time}. Use manual price for the rest.`);
+  else setStatus('err', 'Price source unreachable. Open this file in Chrome/Edge/Firefox while online, or enter manual prices.');
+  recompute();
+}
+function setStatus(kind, text){ $('#statusDot').className = 'dot ' + kind; $('#statusText').textContent = text; }
+
+// ---------- core calc ----------
+function holdingCalc(h){
+  const p = prices[h.ticker.trim()] || {};
+  const manual = num(h.manual) > 0 ? num(h.manual) : null;
+  const ccy = p.ccy || (h.ticker.toUpperCase().endsWith('.SI') ? 'SGD' : 'USD');
+  const rate = ccy==='SGD' ? 1 : (fx[ccy] || null);
+  const price = manual ?? (isFinite(p.price) ? p.price : null);
+  const units = num(h.units), cost = num(h.cost);
+  const costFx = ccy==='SGD' ? 1 : (num(h.costFx) > 0 ? num(h.costFx) : rate);
+  const value = (price!=null && rate) ? units*price*rate : null;
+  const costSgd = costFx ? units*cost*costFx : null;
+  const pl = (value!=null && costSgd!=null) ? value - costSgd : null;
+  const day = (!manual && isFinite(p.prev) && p.prev && isFinite(p.price)) ? (p.price-p.prev)/p.prev : null;
+  const dayAbs = (day!=null && value!=null) ? value - value/(1+day) : 0;
+  const src = manual ? 'man' : (isFinite(p.price) ? (p.err ? 'stale' : 'live') : (p.err ? 'err' : 'none'));
+  return {ccy, rate, price, value, costSgd, pl, day, dayAbs, src};
+}
+
+function compute(){
+  const H = state.holdings.map(h=>({h, c:holdingCalc(h)}));
+  const C = state.cash;
+  const liquidEq = H.filter(x=>x.h.account==='Cash').reduce((s,x)=>s+(x.c.value||0),0);
+  const srsEq = H.filter(x=>x.h.account==='SRS').reduce((s,x)=>s+(x.c.value||0),0);
+  const cpfisEq = H.filter(x=>x.h.account==='CPFIS').reduce((s,x)=>s+(x.c.value||0),0);
+  const allEq = liquidEq + srsEq + cpfisEq;
+  const buckets = [
+    {tier:1, name:'Savings account', access:'Same day', v:num(C.savings)},
+    {tier:1, name:'Money market fund', access:'T+1 to T+2 redemption', v:num(C.mmf)},
+    {tier:2, name:'Listed equities (cash account)', access:'T+2 settlement, market price', v:liquidEq},
+    {tier:3, name:'SRS (cash + investments)', access:'5% penalty + fully taxable if withdrawn before statutory age', v:num(C.srsCash)+num(C.srsOther)+srsEq},
+    {tier:3, name:'CPF OA (incl. CPFIS)', access:'Housing, education, CPFIS only', v:num(C.cpfOA)+cpfisEq},
+    {tier:3, name:'CPF SA', access:'Retirement; locked until 55', v:num(C.cpfSA)},
+    {tier:3, name:'CPF MA', access:'Approved medical use only', v:num(C.cpfMA)}
+  ];
+  const total = buckets.reduce((s,b)=>s+b.v,0);
+  const tiers = [1,2,3].map(t=>buckets.filter(b=>b.tier===t).reduce((s,b)=>s+b.v,0));
+  const plTot = H.reduce((s,x)=>s+(x.c.pl||0),0);
+  const costTot = H.reduce((s,x)=>s+(x.c.costSgd||0),0);
+  const dayTot = H.reduce((s,x)=>s+(x.c.dayAbs||0),0);
+  return {H, buckets, total, tiers, liquidEq, srsEq, cpfisEq, allEq, plTot, costTot, dayTot};
+}
+
+// ---------- render: holdings ----------
+function renderHoldings(){
+  const tb = $('#holdTbl tbody'); tb.innerHTML = '';
+  state.holdings.forEach(h=>{
+    const tr = document.createElement('tr'); tr.dataset.id = h.id;
+    tr.innerHTML = `
+      <td class="in"><input class="w-t tick" data-f="ticker" value="${esc(h.ticker)}" aria-label="Ticker"></td>
+      <td class="in"><input class="txt" data-f="platform" value="${esc(h.platform)}" style="width:80px" aria-label="Platform"></td>
+      <td class="in"><select data-f="account" aria-label="Account">${ACCOUNTS.map(a=>`<option${a===h.account?' selected':''}>${a}</option>`).join('')}</select></td>
+      <td class="in"><select data-f="cls" aria-label="Class">${CLASSES.map(a=>`<option${a===h.cls?' selected':''}>${a}</option>`).join('')}</select></td>
+      <td class="in"><input type="number" step="any" data-f="units" value="${esc(h.units)}" aria-label="Units"></td>
+      <td class="in"><input type="number" step="any" data-f="cost" value="${esc(h.cost)}" aria-label="Average cost"></td>
+      <td class="in"><input type="number" step="any" data-f="costFx" value="${esc(h.costFx)}" placeholder="today" style="width:72px" aria-label="Cost FX"></td>
+      <td class="n" data-o="price">—</td>
+      <td class="in"><input type="number" step="any" data-f="manual" value="${esc(h.manual)}" placeholder="—" style="width:80px" aria-label="Manual price"></td>
+      <td class="n" data-o="day">—</td>
+      <td class="n" data-o="value">—</td>
+      <td class="n" data-o="cost">—</td>
+      <td class="n" data-o="pl">—</td>
+      <td class="n" data-o="plp">—</td>
+      <td class="n" data-o="wt">—</td>
+      <td><button class="rm" title="Remove" aria-label="Remove ${esc(h.ticker)}">×</button></td>`;
+    tb.appendChild(tr);
+  });
+}
+function updateHoldingCells(R){
+  const rows = $('#holdTbl tbody').children;
+  R.H.forEach((x,i)=>{
+    const tr = rows[i]; if(!tr) return; const c = x.c;
+    const o = k => tr.querySelector(`[data-o="${k}"]`);
+    const badge = {live:'<span class="badge b-live">live</span>', man:'<span class="badge b-man">manual</span>', stale:'<span class="badge b-err">stale</span>', err:'<span class="badge b-err">no data</span>', none:''}[c.src];
+    o('price').innerHTML = c.price!=null ? `${badge} ${esc(c.ccy)} ${plain(c.price)}` : (badge || '—');
+    o('day').innerHTML = c.day!=null ? `<span class="${cls(c.day)}">${pct(c.day,2,true)}</span>` : '—';
+    o('value').textContent = c.value!=null ? sgd(c.value) : '—';
+    o('cost').textContent = c.costSgd!=null ? sgd(c.costSgd) : '—';
+    o('pl').innerHTML = c.pl!=null ? `<span class="${cls(c.pl)}">${signed(c.pl)}</span>` : '—';
+    o('plp').innerHTML = (c.pl!=null && c.costSgd) ? `<span class="${cls(c.pl)}">${pct(c.pl/c.costSgd,1,true)}</span>` : '—';
+    o('wt').textContent = (c.value!=null && R.allEq) ? pct(c.value/R.allEq,1) : '—';
+  });
+  const tf = $('#holdTbl tfoot');
+  const val = R.allEq, cost = R.costTot, pl = R.plTot;
+  tf.innerHTML = `<tr class="total"><td colspan="10">Total listed holdings <span class="muted" style="font-weight:400">· day ${R.dayTot?`<span class="${cls(R.dayTot)}">${signed(R.dayTot)}</span>`:'—'}</span></td>
+    <td class="n">${sgd(val)}</td><td class="n">${sgd(cost)}</td>
+    <td class="n"><span class="${cls(pl)}">${signed(pl)}</span></td>
+    <td class="n"><span class="${cls(pl)}">${cost?pct(pl/cost,1,true):'—'}</span></td><td class="n">100%</td><td></td></tr>`;
+}
+
+// ---------- render: summary + liquidity ----------
+function renderSummary(R){
+  $('#navTotal').textContent = sgd(R.total);
+  $('#navDay').innerHTML = `Day <span class="${cls(R.dayTot)}">${R.dayTot?signed(R.dayTot):'—'}</span>`;
+  $('#navPL').innerHTML = `Unrealised P/L <span class="${cls(R.plTot)}">${signed(R.plTot)}</span>${R.costTot?` <span class="muted">(${pct(R.plTot/R.costTot,1,true)})</span>`:''}`;
+  const ef = num(state.plan.expenses) ? R.tiers[0]/num(state.plan.expenses) : NaN;
+  const tiles = [
+    {c:'var(--t1)', l:'Tier 1 · Cash', v:R.tiers[0], s:`${pct(R.tiers[0]/R.total||0)} · covers ${isFinite(ef)?ef.toFixed(1):'—'} months`},
+    {c:'var(--t2)', l:'Tier 2 · Market liquid', v:R.tiers[1], s:`${pct(R.tiers[1]/R.total||0)} · sellable T+2`},
+    {c:'var(--t3)', l:'Tier 3 · Restricted', v:R.tiers[2], s:`${pct(R.tiers[2]/R.total||0)} · SRS + CPF`},
+    {c:'var(--accent)', l:'Accessible (T1 + T2)', v:R.tiers[0]+R.tiers[1], s:`${pct((R.tiers[0]+R.tiers[1])/R.total||0)} of net worth`}
+  ];
+  $('#strip').innerHTML = tiles.map(t=>`<div><div class="bar" style="background:${t.c}"></div><span class="eyebrow">${t.l}</span><span class="v">${sgd(t.v)}</span><span class="s">${t.s}</span></div>`).join('');
+
+  $('#ladderBar').innerHTML = R.tiers.map((v,i)=>`<div style="flex-basis:${R.total? v/R.total*100:0}%;background:var(--t${i+1})" title="Tier ${i+1}: ${sgd(v)}"></div>`).join('');
+
+  let cum = 0; const rows = [];
+  [1,2,3].forEach(t=>{
+    R.buckets.filter(b=>b.tier===t).forEach(b=>{
+      cum += b.v;
+      rows.push(`<tr><td><i class="sw" style="background:var(--t${t})"></i>T${t}</td><td>${b.name}</td><td class="muted" style="white-space:normal;min-width:180px">${b.access}</td><td class="n">${sgd(b.v)}</td><td class="n">${pct(b.v/R.total||0)}</td><td class="n">${sgd(cum)}</td></tr>`);
+    });
+    rows.push(`<tr class="sub"><td colspan="3">Tier ${t} subtotal</td><td class="n">${sgd(R.tiers[t-1])}</td><td class="n">${pct(R.tiers[t-1]/R.total||0)}</td><td class="n">${sgd(cum)}</td></tr>`);
+  });
+  rows.push(`<tr class="total"><td colspan="3">Total</td><td class="n">${sgd(R.total)}</td><td class="n">100.0%</td><td class="n">${sgd(R.total)}</td></tr>`);
+  $('#liqTbl tbody').innerHTML = rows.join('');
+}
+
+// ---------- render: allocation ----------
+function renderTargetsInputs(){
+  $('#targetFields').innerHTML = CLASSES.map(c=>`<label>${c}<input type="number" step="1" data-k="targets.${c}" value="${esc(state.targets[c])}"></label>`).join('');
+}
+function classTotals(R){
+  const t = Object.fromEntries(CLASSES.map(c=>[c,0]));
+  R.H.forEach(x=>{ t[x.h.cls] = (t[x.h.cls]||0) + (x.c.value||0); });
+  return t;
+}
+function renderAlloc(R){
+  const ct = classTotals(R);
+  const tsum = CLASSES.reduce((s,c)=>s+num(state.targets[c]),0);
+  $('#targetSum').innerHTML = `Targets sum to <strong class="${Math.abs(tsum-100)<0.01?'':'warnc'}">${tsum}%</strong>${Math.abs(tsum-100)<0.01?'':' — should be 100%'}.`;
+  const sat = (ct['Single Stock']||0)/R.allEq || 0;
+  $('#allocPanel').innerHTML = `<span class="eyebrow">Current vs target · ${sgd(R.allEq)}</span>` + CLASSES.map(c=>{
+    const w = R.allEq ? ct[c]/R.allEq : 0, tg = num(state.targets[c])/100, d = w - tg;
+    return `<div class="alloc-row"><span>${c}</span><div class="alloc-track"><div class="alloc-fill" style="width:${Math.min(w*100,100)}%"></div><div class="alloc-tgt" style="left:calc(${Math.min(tg*100,100)}% - 1px)"></div></div><span class="num" style="text-align:right">${pct(w)} <span class="${Math.abs(d)>0.05?'warnc':'muted'}">(${pct(d,1,true)})</span></span></div>`;
+  }).join('') + `<p class="note">Satellite (single stocks) at <strong>${pct(sat)}</strong> of equity${sat>0.2?' — above a 20% cap':''}. Core index ETFs at ${pct(1-sat)}.</p>`;
+
+  const byCcy = {SGD: R.tiers[0] + R.tiers[2] - R.srsEq - R.cpfisEq};
+  R.H.forEach(x=>{ byCcy[x.c.ccy] = (byCcy[x.c.ccy]||0) + (x.c.value||0); });
+  $('#ccyPanel').innerHTML = Object.entries(byCcy).sort((a,b)=>b[1]-a[1]).map(([k,v])=>
+    `<div class="alloc-row"><span class="num">${esc(k)}</span><div class="alloc-track"><div class="alloc-fill" style="width:${R.total? v/R.total*100:0}%;background:var(--t2)"></div></div><span class="num" style="text-align:right">${pct(v/R.total||0)}</span></div>`).join('')
+    + `<p class="note">USD figure is listing currency. A 5% move in USD/SGD shifts net worth by about ${sgd((byCcy.USD||0)*0.05)}.</p>`;
+}
+
+// ---------- render: plan ----------
+function monthsToYearEnd(){
+  const d = new Date(); const ny = d.getFullYear()+1;
+  return {months: 12*(ny-d.getFullYear()) + (11-d.getMonth()), year: ny};
+}
+function project(R){
+  const P = state.plan, C = state.cash;
+  const {months, year} = monthsToYearEnd();
+  const mr = r => num(r)/100/12;
+  const share = Math.min(Math.max(num(P.mmfShare),0),100)/100;
+  const items = [
+    {name:'Savings account', tier:1, v0:num(C.savings), r:mr(C.savingsRate), m:num(P.saveMonthly)*(1-share)},
+    {name:'Money market fund', tier:1, v0:num(C.mmf), r:mr(C.mmfRate), m:num(P.saveMonthly)*share},
+    {name:'Listed equities (cash a/c)', tier:2, v0:R.liquidEq, r:mr(P.eqReturn), m:num(P.dca)},
+    {name:'SRS', tier:3, v0:num(C.srsCash)+num(C.srsOther)+R.srsEq, r:0, m:0, srs:true},
+    {name:'CPF OA (incl. CPFIS)', tier:3, v0:num(C.cpfOA)+R.cpfisEq, r:mr(C.cpfOARate), m:num(P.oaMonthly)},
+    {name:'CPF SA', tier:3, v0:num(C.cpfSA), r:mr(C.cpfSARate), m:num(P.saMonthly)},
+    {name:'CPF MA', tier:3, v0:num(C.cpfMA), r:mr(C.cpfMARate), m:num(P.maMonthly)}
+  ];
+  // SRS: blended return of its parts, top-up at final month (31 Dec deadline)
+  const srs = items[3];
+  const srsParts = [[num(C.srsCash), mr(C.srsCashRate)], [num(C.srsOther), mr(C.srsOtherRate)], [R.srsEq, mr(P.eqReturn)]];
+  items.forEach(it=>{
+    let v = it.v0, contrib = 0;
+    if (it.srs){
+      v = srsParts.reduce((s,[b,r])=>s + b*Math.pow(1+r, months), 0);
+      // top-ups: Dec this year (if month is Nov/Dec) and Dec next year; the earlier one grows for 12 months
+      const tu = num(P.srsTopup), rr = P.srsInvest==='1' ? mr(P.eqReturn) : mr(C.srsCashRate);
+      const thisYearTopup = months>12 ? tu : 0;
+      v += thisYearTopup*Math.pow(1+rr,12) + tu; contrib = thisYearTopup + tu;
+    } else {
+      for (let i=0;i<months;i++){ v = v*(1+it.r) + it.m; contrib += it.m; }
+    }
+    it.v1 = v; it.contrib = contrib; it.growth = v - it.v0 - contrib;
+  });
+  return {items, months, year};
+}
+function renderPlan(R){
+  const {items, months, year} = project(R);
+  $('#planTitle').textContent = `${year} plan`;
+  $('#planSub').textContent = `Projection to 31 Dec ${year} · ${months} months from today`;
+  $('#projEndHead').textContent = `31 Dec ${year}`;
+  const rows = []; const tot = {v0:0, contrib:0, growth:0, v1:0};
+  [1,2,3].forEach(t=>{
+    const sub = {v0:0, contrib:0, growth:0, v1:0};
+    items.filter(i=>i.tier===t).forEach(i=>{
+      for (const k in sub){ sub[k]+=i[k]; tot[k]+=i[k]; }
+      rows.push(`<tr><td>${i.name}</td><td><i class="sw" style="background:var(--t${t})"></i>T${t}</td><td class="n">${sgd(i.v0)}</td><td class="n">${sgd(i.contrib)}</td><td class="n ${cls(i.growth)}">${signed(i.growth)}</td><td class="n">${sgd(i.v1)}</td></tr>`);
+    });
+    rows.push(`<tr class="sub"><td colspan="2">Tier ${t} subtotal</td><td class="n">${sgd(sub.v0)}</td><td class="n">${sgd(sub.contrib)}</td><td class="n">${signed(sub.growth)}</td><td class="n">${sgd(sub.v1)}</td></tr>`);
+  });
+  rows.push(`<tr class="total"><td colspan="2">Net worth tracked</td><td class="n">${sgd(tot.v0)}</td><td class="n">${sgd(tot.contrib)}</td><td class="n">${signed(tot.growth)}</td><td class="n">${sgd(tot.v1)}</td></tr>`);
+  $('#projTbl tbody').innerHTML = rows.join('');
+
+  // goals
+  const P = state.plan;
+  const t1Now = R.tiers[0], t1End = items[0].v1 + items[1].v1;
+  const oaNow = items[4].v0, oaEnd = items[4].v1;
+  const efTarget = num(P.expenses)*num(P.efMonths);
+  const hx = houseCalc(R, num(state.house.year));
+  const hc = hx ? hx.cashSpend : 0, ho = hx ? hx.oaUse : 0;
+  const now = new Date();
+  const reqMonthly = hx ? hx.reqMonthly : 0;
+  P.houseYear = num(state.house.year);
+  const goal = (label, cur, end, target) => {
+    const p = target ? Math.min(cur/target,1) : 0, pe = target ? Math.min(end/target,1) : 0;
+    return `<div class="goal"><div class="row"><span>${label}</span><span class="num">${sgd(cur)} / ${sgd(target)}</span></div>
+      <div class="progress" title="Now ${pct(p)}"><div style="width:${p*100}%"></div></div>
+      <div class="row muted" style="font-size:12px"><span>Now ${pct(p,0)}</span><span>End ${year}: ${sgd(end)} (${pct(pe,0)})</span></div></div>`;
+  };
+  $('#goalPanel').innerHTML = `<span class="eyebrow">Goal tracking</span>
+    ${goal(`Emergency fund (${num(P.efMonths)} mo)`, Math.min(t1Now, efTarget), Math.min(t1End, efTarget), efTarget)}
+    ${goal(`House cash, beyond emergency fund`, Math.max(0, t1Now-efTarget), Math.max(0, t1End-efTarget), hc)}
+    ${goal(`House CPF OA`, oaNow, oaEnd, ho)}
+    <p class="note">House targets come from the House purchase plan (${sgd(hc)} cash, ${sgd(ho)} OA, ${num(P.houseYear)}). ${reqMonthly>0 ? `To close the cash gap, add about <strong>${sgd(reqMonthly)}/month</strong> to your cash saving.` : 'On current saving you reach the cash target in time.'}</p>
+    <p class="note">SRS: the ${now.getFullYear()} top-up must reach your SRS account by 31 Dec ${now.getFullYear()} to count for tax relief in YA${now.getFullYear()+1}.</p>`;
+
+  // DCA direction
+  const ct = classTotals(R);
+  const newMoney = num(P.dca)*12;
+  const futureTot = R.allEq + newMoney;
+  const need = CLASSES.map(c=>({c, cur:ct[c]||0, tg:num(state.targets[c])/100}))
+    .map(x=>({...x, gap: Math.max(0, x.tg*futureTot - x.cur)}));
+  const gapSum = need.reduce((s,x)=>s+x.gap,0);
+  $('#dcaTbl tbody').innerHTML = need.map(x=>{
+    const buy = gapSum ? x.gap/gapSum*newMoney : 0, w = R.allEq ? x.cur/R.allEq : 0;
+    return `<tr><td>${x.c}</td><td class="n">${pct(w)}</td><td class="n">${pct(x.tg)}</td><td class="n ${Math.abs(w-x.tg)>0.05?'warnc':''}">${pct(w-x.tg,1,true)}</td><td class="n">${sgd(buy)}</td><td class="n">${sgd(buy/12)}</td></tr>`;
+  }).join('') + `<tr class="total"><td colspan="4">Total new money (${sgd(num(P.dca))} × 12)</td><td class="n">${sgd(newMoney)}</td><td class="n">${sgd(num(P.dca))}</td></tr>`;
+}
+
+// ---------- house ----------
+const BSD_TIERS = [[180000,.01],[180000,.02],[640000,.03],[500000,.04],[1500000,.05],[Infinity,.06]];
+const ABSD = {SC:[0,.20,.30], PR:[.05,.30,.35], FR:[.60,.60,.60]};
+function bsd(p){ let left=p, d=0; for (const [band,r] of BSD_TIERS){ const x=Math.min(left,band); d+=x*r; left-=x; if(left<=0) break; } return d; }
+const pmt = (L, ratePct, years) => { const r = ratePct/100/12, n = years*12; return r ? L*r/(1-Math.pow(1+r,-n)) : L/n; };
+const pvAnn = (A, ratePct, years) => { const r = ratePct/100/12, n = years*12; return r ? A*(1-Math.pow(1+r,-n))/r : A*n; };
+
+// month-by-month balances after n months, using balances, 2027-plan flows and co-buyer inputs
+function sim(R, n){
+  const P=state.plan, C=state.cash, H=state.house, mr = r=>num(r)/100/12;
+  const share = Math.min(Math.max(num(P.mmfShare),0),100)/100, save=num(P.saveMonthly);
+  let sav=num(C.savings), mmf=num(C.mmf), eq=R.liquidEq, oa=num(C.cpfOA)+R.cpfisEq, coOA=num(H.coOA), coCash=num(H.coCash);
+  for (let i=0;i<n;i++){
+    sav = sav*(1+mr(C.savingsRate)) + save*(1-share);
+    mmf = mmf*(1+mr(C.mmfRate)) + save*share;
+    eq  = eq*(1+mr(P.eqReturn)) + num(P.dca);
+    oa  = oa*(1+mr(C.cpfOARate)) + num(P.oaMonthly);
+    coOA = coOA*(1+mr(C.cpfOARate)) + num(H.coOAMonthly);
+    coCash = coCash*(1+mr(C.savingsRate)) + num(H.coCashMonthly);
+  }
+  return {cash: sav+mmf+coCash, eq, oa: oa+coOA};
+}
+
+function houseCalc(R, Y){
+  const H = state.house, P = state.plan, now = new Date();
+  const months = 12*(Y-now.getFullYear()) + (Math.min(Math.max(num(H.month)||6,1),12)-1 - now.getMonth());
+  if (months < 1) return null;
+  const yrs = months/12;
+  const price = num(H.price)*Math.pow(1+num(H.growth)/100, yrs);
+  const isHDB = H.type==='hdb', hdbLoan = isHDB && H.lender==='hdb';
+  const maxTenure = isHDB ? 30 : 35;
+  const tenure = Math.min(Math.max(num(H.tenure),1), maxTenure);
+  const age = num(H.ageNow) + Math.round(yrs);
+  const longT = tenure > (isHDB?25:30) || age+tenure > 65;
+  const lo = Math.min(Math.max(Math.round(num(H.loansOut)),0),2);
+  const table = [[.75,.05,.55,.10],[.45,.25,.25,.25],[.35,.25,.15,.25]][lo];
+  let ltv = longT ? table[2] : table[0], minCash = longT ? table[3] : table[1];
+  if (hdbLoan){ ltv = .75; minCash = 0; }
+  const loan = price*ltv, dp = price-loan, cashMin = price*minCash;
+  const stampB = bsd(price);
+  const stampA = price*(ABSD[H.residency]||ABSD.SC)[Math.min(Math.max(Math.round(num(H.owned)),0),2)];
+  const stamp = stampB + stampA, fees = num(H.legal), reno = num(H.reno);
+
+  const s = sim(R, months);
+  const oaFree = Math.max(0, s.oa - num(H.oaBuffer));
+  const oaDP = Math.min(dp-cashMin, oaFree);
+  const oaStamp = H.stampFrom==='cpf' ? Math.min(stamp, oaFree-oaDP) : 0;
+  const oaUse = oaDP + oaStamp;
+  const cashDP = dp - oaDP;
+  const cashSpend = cashDP + (stamp-oaStamp) + fees + reno;
+  const ef = num(P.expenses)*num(P.efMonths);
+  const cashNeed = cashSpend + ef;
+  const cashHave = s.cash + (H.useEquity==='1' ? s.eq : 0);
+  const gap = cashNeed - cashHave;
+  const reqMonthly = gap>0 ? gap/months : 0;
+
+  const inc = (num(H.income)+num(H.coIncome))*Math.pow(1+num(H.incomeGrowth)/100, yrs);
+  const stressR = num(H.stress)>0 ? num(H.stress) : (hdbLoan ? 3 : Math.max(4, num(H.rate)));
+  const pay = pmt(loan, num(H.rate), tenure), payStress = pmt(loan, stressR, tenure);
+  const tdsr = inc ? (payStress + num(H.debts))/inc : Infinity;
+  const msrApplies = isHDB || H.type==='ec';
+  const msr = inc ? payStress/inc : Infinity;
+  let allow = 0.55*inc - num(H.debts); if (msrApplies) allow = Math.min(allow, 0.30*inc);
+  const maxLoan = Math.max(0, pvAnn(allow, stressR, tenure));
+  const oaMonthly = num(P.oaMonthly) + num(H.coOAMonthly);
+  const ok = gap<=0 && tdsr<=0.55 && (!msrApplies || msr<=0.30) && loan<=maxLoan+1;
+  return {Y, months, age, price, ltv, minCash, longT, loan, dp, cashMin, stampB, stampA, stamp, fees, reno, s, oaFree, oaDP, oaStamp, oaUse,
+    cashDP, cashSpend, ef, cashNeed, cashHave, gap, reqMonthly, inc, stressR, pay, payStress, tdsr, msr, msrApplies, maxLoan,
+    maxPrice: maxLoan/ltv, tenure, oaMonthly, topUp: Math.max(0, pay - oaMonthly), ok};
+}
+
+function renderHouse(R){
+  const H = state.house, Y = num(H.year);
+  const x = houseCalc(R, Y);
+  const mName = new Date(2000, Math.min(Math.max(num(H.month)||6,1),12)-1, 1).toLocaleString('en-SG',{month:'short'});
+  if (!x){ $('#houseSub').textContent = 'Set a purchase date in the future'; ['#houseCostTbl','#houseLoanTbl','#houseYearTbl'].forEach(s=>$(s+' tbody').innerHTML=''); return; }
+  $('#houseSub').textContent = `Buy in ${mName} ${Y} · ${x.months} months away · price grown to ${sgd(x.price)}`;
+
+  // upfront costs with running totals
+  let run = 0; const line = (label, v, extra='') => { run += v; return `<tr${extra}><td>${label}</td><td class="n">${sgd(v)}</td><td class="n">${sgd(run)}</td></tr>`; };
+  const rows = [];
+  rows.push(`<tr><td>Purchase price (${mName} ${Y})</td><td class="n">${sgd(x.price)}</td><td class="n muted">—</td></tr>`);
+  rows.push(`<tr><td class="muted">Less loan at ${pct(x.ltv,0)} LTV${x.longT?' (reduced: long tenure / age)':''}</td><td class="n muted">−${sgd(x.loan).replace('−','')}</td><td class="n muted">—</td></tr>`);
+  rows.push(line(`Down payment: minimum cash ${pct(x.minCash,0)}`, x.cashMin));
+  rows.push(line('Down payment: balance (CPF OA or cash)', x.dp - x.cashMin));
+  rows.push(line("Buyer's stamp duty", x.stampB));
+  if (x.stampA) rows.push(line(`Additional buyer's stamp duty`, x.stampA));
+  rows.push(line('Legal, valuation, misc', x.fees));
+  rows.push(line('Renovation + furnishing', x.reno));
+  rows.push(`<tr class="sub"><td>Total upfront</td><td class="n">${sgd(run)}</td><td class="n"></td></tr>`);
+  rows.push(`<tr><td>Funded by CPF OA <span class="muted">(${sgd(x.s.oa)} projected, keep ${sgd(num(H.oaBuffer))})</span></td><td class="n">${sgd(x.oaUse)}</td><td class="n"></td></tr>`);
+  rows.push(`<tr><td>Funded by cash</td><td class="n">${sgd(x.cashSpend)}</td><td class="n"></td></tr>`);
+  rows.push(`<tr><td>Plus emergency fund held back</td><td class="n">${sgd(x.ef)}</td><td class="n"></td></tr>`);
+  rows.push(`<tr class="sub"><td>Cash needed</td><td class="n">${sgd(x.cashNeed)}</td><td class="n"></td></tr>`);
+  rows.push(`<tr><td>Cash available <span class="muted">(Tier 1 + co-buyer${H.useEquity==='1'?' + equities':''})</span></td><td class="n">${sgd(x.cashHave)}</td><td class="n"></td></tr>`);
+  rows.push(`<tr class="total"><td>${x.gap>0?'Shortfall':'Surplus'}</td><td class="n ${x.gap>0?'neg':'pos'}">${sgd(Math.abs(x.gap))}</td><td class="n"></td></tr>`);
+  $('#houseCostTbl tbody').innerHTML = rows.join('');
+
+  const chk = (v, lim) => `<span class="pill ${v<=lim?'ok':'bad'}">${pct(v)} / ${pct(lim,0)}</span>`;
+  $('#houseLoanTbl tbody').innerHTML = [
+    ['Loan amount', sgd(x.loan)],
+    ['Tenure / age at loan end', `${x.tenure} yrs / ${x.age + x.tenure}`],
+    [`Monthly instalment at ${plain(num(H.rate),2)}%`, sgd(x.pay)],
+    [`Stress-test instalment at ${plain(x.stressR,2)}%`, sgd(x.payStress)],
+    ['Household gross income / mo at purchase', sgd(x.inc)],
+    ['TDSR (all debts)', chk(x.tdsr, .55)],
+    ...(x.msrApplies ? [['MSR (HDB / EC)', chk(x.msr, .30)]] : []),
+    ['Max loan allowed on income', sgd(x.maxLoan)],
+    [`Max price at ${pct(x.ltv,0)} LTV`, `<strong>${sgd(x.maxPrice)}</strong>`],
+    ['OA inflow / mo (both buyers)', sgd(x.oaMonthly)],
+    ['Cash top-up / mo after OA', x.topUp ? `<span class="warnc">${sgd(x.topUp)}</span>` : '<span class="pos">S$0 (OA covers it)</span>'],
+    ['Instalment as % of income', pct(x.pay/x.inc)]
+  ].map(([k,v])=>`<tr><td>${k}</td><td class="n">${v}</td></tr>`).join('');
+
+  // year-by-year readiness
+  const nowY = new Date().getFullYear(); const yr = [];
+  let first = null;
+  for (let y = nowY; y <= Math.max(Y+3, nowY+6); y++){
+    const r = houseCalc(R, y); if (!r) continue;
+    if (r.ok && first===null) first = y;
+    const status = r.ok ? '<span class="pill ok">Ready</span>'
+      : r.gap>0 ? `<span class="pill bad">Short ${sgd(r.gap)}</span>`
+      : '<span class="pill warn">Loan limit</span>';
+    yr.push(`<tr${y===Y?' class="hl"':''}><td>${mName} ${y}${y===Y?' <span class="muted">· target</span>':''}</td><td class="num">${r.age}</td><td class="n">${sgd(r.price)}</td><td class="n">${sgd(r.cashNeed)}</td><td class="n">${sgd(r.cashHave)}</td><td class="n">${sgd(r.s.oa)}</td><td class="n ${r.gap>0?'neg':'pos'}">${r.gap>0?'−'+sgd(r.gap):'+'+sgd(-r.gap)}</td><td class="n ${r.tdsr>0.55?'neg':''}">${pct(r.tdsr)}</td><td>${status}</td></tr>`);
+  }
+  $('#houseYearTbl tbody').innerHTML = yr.join('');
+  const parts = [];
+  parts.push(first ? `Earliest year everything clears (cash, TDSR${x.msrApplies?', MSR':''}): <strong>${first}</strong>.` : 'No year in this window clears all checks on current inputs.');
+  if (x.gap>0) parts.push(`For ${Y}, add about <strong>${sgd(x.reqMonthly)}/month</strong> of cash saving (before interest), lower the price, or allow equities.`);
+  if (x.loan > x.maxLoan+1) parts.push(`The loan exceeds the income limit by ${sgd(x.loan-x.maxLoan)}: raise income (co-buyer), shorten debts, or lower the price.`);
+  const firstLong = yr.length ? (()=>{ for (let y=nowY; y<=Math.max(Y+3,nowY+6); y++){ const r=houseCalc(R,y); if (r && r.longT) return r; } return null; })() : null;
+  if (firstLong) parts.push(`From ${firstLong.Y}, a ${firstLong.tenure}-year loan runs past age 65, so LTV drops to ${pct(firstLong.ltv,0)} and the cash needed jumps. Shorten the tenure to ${Math.max(1,65-firstLong.age)} years or less to keep 75%.`);
+  if (H.residency!=='SC' && num(H.owned)===0) parts.push(`ABSD of ${pct((ABSD[H.residency]||[0])[0],0)} applies as a ${H.residency==='PR'?'PR':'foreigner'}; it is refundable only in limited cases.`);
+  $('#houseNote').innerHTML = parts.join(' ');
+}
+
+// ---------- orchestration ----------
+function fillInputs(){
+  document.querySelectorAll('[data-k]').forEach(el=>{ const v = get(el.dataset.k); el.value = v ?? ''; });
+}
+function recompute(){
+  const R = compute();
+  updateHoldingCells(R); renderSummary(R); renderAlloc(R); renderPlan(R); renderHouse(R);
+  $('#sampleBanner').hidden = !state.sample;
+}
+
+document.addEventListener('input', e=>{
+  const el = e.target;
+  if (el.dataset.k){ set(el.dataset.k, el.type==='number' ? (el.value===''?'':num(el.value)) : el.value); save(); recompute(); return; }
+  const tr = el.closest('#holdTbl tbody tr');
+  if (tr && el.dataset.f){
+    const h = state.holdings.find(x=>String(x.id)===tr.dataset.id); if(!h) return;
+    const f = el.dataset.f;
+    h[f] = (['units','cost','costFx','manual'].includes(f)) ? el.value : el.value;
+    save(); recompute();
+  }
+});
+document.addEventListener('change', e=>{
+  const el = e.target;
+  if (el.dataset.f==='ticker'){ el.value = el.value.trim().toUpperCase(); const tr = el.closest('tr'); const h = state.holdings.find(x=>String(x.id)===tr.dataset.id); h.ticker = el.value; save(); refresh(); }
+});
+$('#holdTbl').addEventListener('click', e=>{
+  if (!e.target.classList.contains('rm')) return;
+  const id = e.target.closest('tr').dataset.id;
+  state.holdings = state.holdings.filter(h=>String(h.id)!==id); save(); renderHoldings(); recompute();
+});
+$('#addRow').addEventListener('click', ()=>{
+  const t = $('#newTicker').value.trim().toUpperCase(); if(!t) { $('#newTicker').focus(); return; }
+  const id = Math.max(0, ...state.holdings.map(h=>h.id))+1;
+  state.holdings.push({id, ticker:t, platform:'', account:'Cash', cls:'Single Stock', units:'', cost:'', costFx:'', manual:''});
+  $('#newTicker').value=''; save(); renderHoldings(); recompute(); refresh();
+});
+$('#newTicker').addEventListener('keydown', e=>{ if(e.key==='Enter') $('#addRow').click(); });
+$('#refreshBtn').addEventListener('click', refresh);
+
+let timer = null;
+const setAuto = on => { clearInterval(timer); timer = on ? setInterval(()=>{ if(!document.hidden) refresh(); }, 60000) : null; };
+$('#autoRefresh').checked = !!state.auto; setAuto(state.auto);
+$('#autoRefresh').addEventListener('change', e=>{ state.auto = e.target.checked; save(); setAuto(state.auto); });
+
+$('#clearSample').addEventListener('click', ()=>{
+  state.holdings.forEach(h=>{ h.units=''; h.cost=''; h.costFx=''; h.manual=''; h.platform=''; });
+  for (const k of ['savings','mmf','srsCash','srsOther','cpfOA','cpfSA','cpfMA']) state.cash[k] = 0;
+  state.sample = false; save(); renderHoldings(); fillInputs(); recompute();
+});
+$('#resetBtn').addEventListener('click', e=>{
+  if (e.target.dataset.armed){ state = clone(SAMPLE); save(); renderHoldings(); renderTargetsInputs(); fillInputs(); recompute(); refresh(); e.target.textContent='Reset to sample'; delete e.target.dataset.armed; return; }
+  e.target.dataset.armed = '1'; e.target.textContent = 'Click again to erase your data';
+  setTimeout(()=>{ e.target.textContent='Reset to sample'; delete e.target.dataset.armed; }, 4000);
+});
+$('#exportBtn').addEventListener('click', ()=>{
+  const blob = new Blob([JSON.stringify(state,null,2)], {type:'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = `portfolio-${new Date().toISOString().slice(0,10)}.json`; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
+});
+$('#importBtn').addEventListener('click', ()=>$('#importFile').click());
+$('#importFile').addEventListener('change', async e=>{
+  const f = e.target.files[0]; if(!f) return;
+  try {
+    const s = JSON.parse(await f.text());
+    if (!Array.isArray(s.holdings)) throw new Error('Not a portfolio file');
+    state = s; for (const k of ['cash','plan','targets','house']) state[k] = Object.assign({}, SAMPLE[k], state[k]||{});
+    save(); renderHoldings(); renderTargetsInputs(); fillInputs(); recompute(); refresh();
+    setStatus('ok','Imported ' + f.name);
+  } catch(err){ setStatus('err','Import failed: ' + err.message); }
+  e.target.value='';
+});
+
+renderHoldings(); renderTargetsInputs(); fillInputs(); recompute(); refresh();
+})();
+</script>
+</body>
+</html>
