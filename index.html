@@ -343,7 +343,12 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
 </section>
 
 <footer>
-  <span>Data stays in this browser (localStorage). Back it up with Export.</span>
+  <span style="display:grid;gap:8px">
+    <span>Data stays in this browser (localStorage). Back it up with Export.</span>
+    <label class="toggle" for="relayUrl">Price relay URL
+      <input id="relayUrl" class="txt" placeholder="https://portfolio-prices.yourname.workers.dev" style="width:300px;max-width:100%">
+    </label>
+  </span>
   <span class="controls">
     <button id="exportBtn">Export JSON</button>
     <label class="toggle" style="cursor:pointer"><button id="importBtn" type="button">Import JSON</button><input type="file" id="importFile" accept="application/json" hidden></label>
@@ -426,17 +431,27 @@ async function fetchJSON(url, ms=9000){
   try { const r = await fetch(url, {signal:ctl.signal, cache:'no-store'}); if(!r.ok) throw new Error('HTTP '+r.status); return await r.json(); }
   finally { clearTimeout(t); }
 }
+function parseChart(j){
+  const res0 = j?.chart?.result?.[0], m = res0?.meta;
+  if (!m || !isFinite(m.regularMarketPrice)) throw new Error(j?.chart?.error?.description || 'No data');
+  const closes = (res0?.indicators?.quote?.[0]?.close || []).filter(c=>c!=null);
+  const prev = closes.length >= 2 ? closes[closes.length-2] : (m.previousClose ?? m.chartPreviousClose);
+  return norm({price:m.regularMarketPrice, prev, ccy:m.currency, time:(m.regularMarketTime||0)*1000});
+}
+// your own Cloudflare Worker relay (set in the footer)
+async function relayQuote(sym){
+  const q = parseChart(await fetchJSON(`${state.relay}/?s=${encodeURIComponent(sym)}`, 8000));
+  q.src = 'relay'; return q;
+}
 async function yahoo(sym){
   const base = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?interval=1d&range=5d`;
   const order = [lastOkProxy, ...PROXIES.keys()].filter((v,i,a)=>a.indexOf(v)===i);
   let lastErr;
   for (const i of order){
     try {
-      const j = await fetchJSON(PROXIES[i](base));
-      const m = j?.chart?.result?.[0]?.meta;
-      if (!m || !isFinite(m.regularMarketPrice)) throw new Error(j?.chart?.error?.description || 'No data');
-      lastOkProxy = i;
-      return norm({price:m.regularMarketPrice, prev:m.chartPreviousClose ?? m.previousClose, ccy:m.currency, time:(m.regularMarketTime||0)*1000});
+      const q = parseChart(await fetchJSON(PROXIES[i](base)));
+      lastOkProxy = i; q.src = 'proxy';
+      return q;
     } catch(e){ lastErr = e; }
   }
   throw lastErr || new Error('Failed');
@@ -448,8 +463,12 @@ async function refresh(){
   setStatus('busy','Fetching prices…');
   const tickers = [...new Set(state.holdings.map(h=>h.ticker.trim()).filter(Boolean))];
   const srv = await loadServer();
-  const fromSrv = sym => srv?.quotes?.[sym] && isFinite(srv.quotes[sym].price) ? norm(srv.quotes[sym]) : null;
-  const getQuote = async sym => fromSrv(sym) || yahoo(sym);
+  const fromSrv = sym => srv?.quotes?.[sym] && isFinite(srv.quotes[sym].price) ? Object.assign(norm(srv.quotes[sym]), {src:'server'}) : null;
+  // order: own relay (live) → prices.json from GitHub job → public relays
+  const getQuote = async sym => {
+    if (state.relay){ try { return await relayQuote(sym); } catch {} }
+    return fromSrv(sym) || yahoo(sym);
+  };
   const results = await Promise.allSettled(tickers.map(getQuote));
   let ok=0; const missing=[];
   results.forEach((r,i)=>{
@@ -463,7 +482,11 @@ async function refresh(){
   fxr.forEach((r,i)=>{ if (r.status==='fulfilled') fx[ccys[i]] = r.value.price; });
   busy = false;
   const fmtT = d => d.toLocaleString('en-SG',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
-  const src = srv ? `prices as of ${fmtT(new Date(srv.updated))} (server, every 15 min)` : `updated ${fmtT(new Date())}`;
+  const used = tickers.map(t=>prices[t]?.src).filter(Boolean);
+  const allRelay = used.length && used.every(s=>s==='relay');
+  const src = allRelay ? `real-time via your relay · ${fmtT(new Date())}`
+    : srv ? `prices as of ${fmtT(new Date(srv.updated))} (server, every 15 min)${state.relay?' · relay not answering':''}`
+    : `updated ${fmtT(new Date())}`;
   const fxs = `USD/SGD ${plain(fx.USD||NaN,4)}`;
   if (!missing.length) setStatus('ok', `Live · ${src} · ${fxs}`);
   else if (ok>0) setStatus('err', `${ok} of ${tickers.length} loaded · ${src}. No price for ${missing.join(', ')}${srv?' (add to tickers.txt)':''}: enter a manual price.`);
@@ -879,6 +902,8 @@ $('#addRow').addEventListener('click', ()=>{
 });
 $('#newTicker').addEventListener('keydown', e=>{ if(e.key==='Enter') $('#addRow').click(); });
 $('#refreshBtn').addEventListener('click', refresh);
+$('#relayUrl').value = state.relay || '';
+$('#relayUrl').addEventListener('change', e=>{ state.relay = e.target.value.trim().replace(/\/+$/,''); save(); refresh(); });
 
 let timer = null;
 const setAuto = on => { clearInterval(timer); timer = on ? setInterval(()=>{ if(!document.hidden) refresh(); }, 60000) : null; };
