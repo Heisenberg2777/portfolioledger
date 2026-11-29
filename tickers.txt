@@ -1,0 +1,10 @@
+# One Yahoo Finance symbol per line. Lines starting with # are ignored.
+# LSE = .L   SGX = .SI   US = plain symbol
+CSPX.L
+VWRA.L
+EIMI.L
+D05.SI
+GOOG
+# FX rates to SGD (keep these)
+USDSGD=X
+GBPSGD=X

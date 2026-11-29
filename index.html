@@ -405,11 +405,22 @@ const set = (path, v) => { const ks = path.split('.'); const last = ks.pop(); ks
 
 // ---------- price fetch ----------
 const PROXIES = [
-  u => 'https://corsproxy.io/?url=' + encodeURIComponent(u),
   u => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u),
   u => 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(u),
+  u => 'https://corsproxy.io/?url=' + encodeURIComponent(u),
   u => u
 ];
+function norm(q){
+  let {price, prev, ccy, time} = q; ccy = ccy || 'USD';
+  if (ccy==='GBp' || ccy==='GBX'){ price/=100; prev = prev!=null ? prev/100 : prev; ccy='GBP'; }
+  return {price, prev, ccy, time};
+}
+// prices.json is written by the GitHub Action in the same repo (same origin, no CORS issues)
+async function loadServer(){
+  if (location.protocol === 'file:') return null;
+  try { const r = await fetch('prices.json?t=' + Date.now(), {cache:'no-store'}); if (!r.ok) return null; const j = await r.json(); return j && j.quotes ? j : null; }
+  catch { return null; }
+}
 async function fetchJSON(url, ms=9000){
   const ctl = new AbortController(); const t = setTimeout(()=>ctl.abort(), ms);
   try { const r = await fetch(url, {signal:ctl.signal, cache:'no-store'}); if(!r.ok) throw new Error('HTTP '+r.status); return await r.json(); }
@@ -425,9 +436,7 @@ async function yahoo(sym){
       const m = j?.chart?.result?.[0]?.meta;
       if (!m || !isFinite(m.regularMarketPrice)) throw new Error(j?.chart?.error?.description || 'No data');
       lastOkProxy = i;
-      let price = m.regularMarketPrice, prev = m.chartPreviousClose ?? m.previousClose, ccy = m.currency || 'USD';
-      if (ccy === 'GBp' || ccy === 'GBX'){ price/=100; prev = prev!=null ? prev/100 : prev; ccy='GBP'; }
-      return {price, prev, ccy, time:(m.regularMarketTime||0)*1000};
+      return norm({price:m.regularMarketPrice, prev:m.chartPreviousClose ?? m.previousClose, ccy:m.currency, time:(m.regularMarketTime||0)*1000});
     } catch(e){ lastErr = e; }
   }
   throw lastErr || new Error('Failed');
@@ -438,22 +447,27 @@ async function refresh(){
   if (busy) return; busy = true;
   setStatus('busy','Fetching prices…');
   const tickers = [...new Set(state.holdings.map(h=>h.ticker.trim()).filter(Boolean))];
-  const results = await Promise.allSettled(tickers.map(t=>yahoo(t)));
-  let ok=0, bad=0;
+  const srv = await loadServer();
+  const fromSrv = sym => srv?.quotes?.[sym] && isFinite(srv.quotes[sym].price) ? norm(srv.quotes[sym]) : null;
+  const getQuote = async sym => fromSrv(sym) || yahoo(sym);
+  const results = await Promise.allSettled(tickers.map(getQuote));
+  let ok=0; const missing=[];
   results.forEach((r,i)=>{
     const t = tickers[i];
     if (r.status==='fulfilled'){ prices[t] = r.value; ok++; }
-    else { prices[t] = Object.assign({}, prices[t]||{}, {err:true}); bad++; }
+    else { prices[t] = Object.assign({}, prices[t]||{}, {err:true}); missing.push(t); }
   });
   const ccys = [...new Set(Object.values(prices).map(p=>p.ccy).filter(c=>c && c!=='SGD'))];
   if (!ccys.includes('USD')) ccys.push('USD');
-  const fxr = await Promise.allSettled(ccys.map(c=>yahoo(c+'SGD=X')));
+  const fxr = await Promise.allSettled(ccys.map(c=>getQuote(c+'SGD=X')));
   fxr.forEach((r,i)=>{ if (r.status==='fulfilled') fx[ccys[i]] = r.value.price; });
   busy = false;
-  const time = new Date().toLocaleTimeString('en-SG',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
-  if (bad===0) setStatus('ok', `Live · updated ${time} · USD/SGD ${plain(fx.USD||NaN,4)}`);
-  else if (ok>0) setStatus('err', `${ok} of ${tickers.length} loaded at ${time}. Use manual price for the rest.`);
-  else setStatus('err', 'Price source unreachable. Open this file in Chrome/Edge/Firefox while online, or enter manual prices.');
+  const fmtT = d => d.toLocaleString('en-SG',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+  const src = srv ? `prices as of ${fmtT(new Date(srv.updated))} (server, every 15 min)` : `updated ${fmtT(new Date())}`;
+  const fxs = `USD/SGD ${plain(fx.USD||NaN,4)}`;
+  if (!missing.length) setStatus('ok', `Live · ${src} · ${fxs}`);
+  else if (ok>0) setStatus('err', `${ok} of ${tickers.length} loaded · ${src}. No price for ${missing.join(', ')}${srv?' (add to tickers.txt)':''}: enter a manual price.`);
+  else setStatus('err', srv ? 'prices.json has none of your tickers. Add them to tickers.txt and run the workflow.' : 'Price source unreachable. Set up the GitHub price workflow, or enter manual prices.');
   recompute();
 }
 function setStatus(kind, text){ $('#statusDot').className = 'dot ' + kind; $('#statusText').textContent = text; }
