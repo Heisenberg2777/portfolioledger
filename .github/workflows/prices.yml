@@ -1,0 +1,70 @@
+name: Update prices
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"   # every 15 min (GitHub may delay runs a few minutes)
+  workflow_dispatch:          # "Run workflow" button in the Actions tab
+  push:
+    paths: ["tickers.txt"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: prices
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch quotes from Yahoo Finance
+        run: |
+          python3 - <<'PY'
+          import json, time, urllib.request, datetime, sys
+          syms = []
+          for line in open("tickers.txt"):
+              s = line.split("#")[0].strip()
+              if s and s not in syms:
+                  syms.append(s)
+          quotes = {}
+          for s in syms:
+              for host in ("query1", "query2"):
+                  url = f"https://{host}.finance.yahoo.com/v8/finance/chart/{s}?interval=1d&range=5d"
+                  req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
+                  try:
+                      with urllib.request.urlopen(req, timeout=15) as r:
+                          meta = json.load(r)["chart"]["result"][0]["meta"]
+                      quotes[s] = {
+                          "price": meta["regularMarketPrice"],
+                          "prev": meta.get("chartPreviousClose") or meta.get("previousClose"),
+                          "ccy": meta.get("currency"),
+                          "time": (meta.get("regularMarketTime") or 0) * 1000,
+                      }
+                      print(f"{s}: {quotes[s]['price']} {quotes[s]['ccy']}")
+                      break
+                  except Exception as e:
+                      print(f"{s} via {host} failed: {e}")
+              time.sleep(0.4)
+          if not quotes:
+              sys.exit("No quotes fetched; keeping previous prices.json")
+          try:
+              if json.load(open("prices.json")).get("quotes") == quotes:
+                  print("Prices unchanged (market closed); skipping write")
+                  sys.exit(0)
+          except FileNotFoundError:
+              pass
+          out = {"updated": datetime.datetime.now(datetime.timezone.utc).isoformat(), "quotes": quotes}
+          json.dump(out, open("prices.json", "w"), indent=1)
+          PY
+
+      - name: Commit prices.json
+        run: |
+          git config user.name "price-bot"
+          git config user.email "price-bot@users.noreply.github.com"
+          git add prices.json
+          git diff --cached --quiet && echo "No change" && exit 0
+          git commit -m "Update prices"
+          git push
