@@ -12,6 +12,7 @@
   --bg:#f3f5f6; --surface:#ffffff; --sunk:#eef1f3; --fg:#13202a; --muted:#5a6a76; --line:#d9e0e5;
   --accent:#0d6466; --accent-soft:#e1efef; --pos:#17794a; --neg:#b3261e; --warn:#a15c00;
   --t1:#2b8a9c; --t2:#4f5bbd; --t3:#b27a2a;
+  --s1:#257de0; --s2:#f47230; --s3:#00b894; --s4:#f2a600;
   --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
   --mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
   color-scheme:light;
@@ -19,11 +20,11 @@
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#0f1519; --surface:#161e23; --sunk:#1c262c; --fg:#e3e9ed; --muted:#93a3ae; --line:#2a363e;
   --accent:#4fb3b0; --accent-soft:#17302f; --pos:#4cc387; --neg:#f2766b; --warn:#e3a54a;
-  --t1:#4fb8c9; --t2:#8c95ec; --t3:#d9a456; color-scheme:dark}}
+  --t1:#4fb8c9; --t2:#8c95ec; --t3:#d9a456; --s1:#338ced; --s2:#e76624; --s3:#00a888; --s4:#d28e05; color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#0f1519; --surface:#161e23; --sunk:#1c262c; --fg:#e3e9ed; --muted:#93a3ae; --line:#2a363e;
   --accent:#4fb3b0; --accent-soft:#17302f; --pos:#4cc387; --neg:#f2766b; --warn:#e3a54a;
-  --t1:#4fb8c9; --t2:#8c95ec; --t3:#d9a456; color-scheme:dark}
+  --t1:#4fb8c9; --t2:#8c95ec; --t3:#d9a456; --s1:#338ced; --s2:#e76624; --s3:#00a888; --s4:#d28e05; color-scheme:dark}
 *{box-sizing:border-box}
 html,body{margin:0}
 body{background:var(--bg);color:var(--fg);font:14px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
@@ -114,6 +115,12 @@ tr.hl td{background:var(--accent-soft)}
 #houseCostTbl td:first-child,#houseLoanTbl td:first-child{white-space:normal;min-width:150px}
 .grid2.house{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
 @media (max-width:860px){.grid2.house{grid-template-columns:1fr}}
+.nw-stats{display:flex;flex-wrap:wrap;gap:8px 28px;font-size:13px}
+.nw-stats b{display:block;font:600 16px var(--mono);font-variant-numeric:tabular-nums}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{border:none;border-radius:0;padding:5px 12px}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--surface)}
+.chart-box{position:relative;height:300px}
 footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding-top:14px;display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;align-items:center}
 @media (max-width:860px){.strip{grid-template-columns:repeat(2,minmax(0,1fr))}.grid3{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}}
 @media (max-width:420px){.fields{grid-template-columns:1fr}.alloc-row{grid-template-columns:84px minmax(0,1fr) 96px}.nav .big{font-size:28px}}
@@ -143,18 +150,31 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
 
 <div class="strip" id="strip"></div>
 
+<!-- NET WORTH OVER TIME -->
+<section>
+  <div class="sec-head">
+    <h2>Net worth over time</h2>
+    <span class="seg" role="group" aria-label="Chart view"><button id="nwTotal" aria-pressed="true">Total</button><button id="nwComp" aria-pressed="false">Composition</button></span>
+  </div>
+  <div class="card panel">
+    <div class="nw-stats" id="nwStats"></div>
+    <div class="chart-box"><canvas id="nwChart" aria-label="Net worth over time"></canvas></div>
+    <p class="note" id="nwNote"></p>
+  </div>
+</section>
+
 <!-- HOLDINGS -->
 <section>
   <div class="sec-head">
     <h2>Listed holdings</h2>
-    <span class="muted" style="font-size:12px">Prices from Yahoo Finance, ~15 min delayed for LSE/SGX. Type a manual price to override.</span>
+    <span class="muted" style="font-size:12px">Prices from Yahoo Finance, ~15 min delayed for LSE/SGX.</span>
   </div>
   <div class="card scroll">
     <table id="holdTbl">
       <thead><tr>
         <th>Ticker</th><th>Platform</th><th>Account</th><th>Class</th><th>Ccy</th>
         <th class="n">Units</th><th class="n">Avg cost</th>
-        <th class="n">Price</th><th class="n">Manual px</th><th class="n">Day</th>
+        <th class="n">Price</th><th class="n">Day</th>
         <th class="n">Value SGD</th><th class="n">Cost SGD</th><th class="n">P/L SGD</th><th class="n">P/L %</th><th class="n">Wt</th><th></th>
       </tr></thead>
       <tbody></tbody>
@@ -226,11 +246,11 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
 
 <!-- ALLOCATION -->
 <section>
-  <div class="sec-head"><h2>Equity allocation vs target</h2><span class="muted" style="font-size:12px">All listed holdings incl. SRS-held. Bar = current, black tick = target.</span></div>
+  <div class="sec-head"><h2>Allocation vs target</h2><span class="muted" style="font-size:12px">% of total net worth (equities, bonds, cash, CPF). Bar = current, black tick = target.</span></div>
   <div class="grid2">
     <div class="card panel" id="allocPanel"></div>
     <div class="card panel">
-      <span class="eyebrow">Target weights (%) — edit to suit</span>
+      <span class="eyebrow">Target weights, % of total — edit to suit</span>
       <div class="fields" id="targetFields"></div>
       <div class="note" id="targetSum"></div>
       <span class="eyebrow" style="margin-top:6px">Trading-currency exposure (all assets)</span>
@@ -277,7 +297,7 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
   <div class="card panel">
     <span class="eyebrow">Where the next 12 months of DCA should go</span>
     <div class="scroll"><table id="dcaTbl"><thead><tr><th>Class</th><th class="n">Current</th><th class="n">Target</th><th class="n">Drift</th><th class="n">Suggested buy SGD</th><th class="n">Per month</th></tr></thead><tbody></tbody></table></div>
-    <p class="note">New money is directed to underweight classes first, so you rebalance without selling (no realised loss, no extra fees). The projection uses monthly compounding at the rates you set; CPF extra interest on the first S$60k is not included, so CPF figures are slightly conservative.</p>
+    <p class="note">Weights are % of total net worth; DCA money goes to equity classes only. New money is directed to underweight classes first, so you rebalance without selling (no realised loss, no extra fees). The projection uses monthly compounding at the rates you set; CPF extra interest on the first S$60k is not included, so CPF figures are slightly conservative.</p>
   </div>
 </section>
 
@@ -357,11 +377,14 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
 </footer>
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
 <script>
 (() => {
 'use strict';
 const STORE = 'portfolio-ledger-v1';
-const CLASSES = ['US Equity','Global Equity','EM Equity','SG Equity','Single Stock'];
+const EQ_CLASSES = ['US Equity','Global Equity','EM Equity','SG Equity','Single Stock'];
+const HOLD_CLASSES = [...EQ_CLASSES, 'Bonds'];
+const CLASSES = [...EQ_CLASSES, 'Bonds', 'Cash', 'CPF'];   // total-portfolio allocation classes
 const ACCOUNTS = ['Cash','SRS','CPFIS'];
 
 const SAMPLE = {
@@ -377,7 +400,7 @@ const SAMPLE = {
          cpfOA:40000, cpfOARate:2.5, cpfSA:25000, cpfSARate:4.0, cpfMA:20000, cpfMARate:4.0},
   plan: {dca:1500, saveMonthly:1500, oaMonthly:1200, saMonthly:400, maMonthly:500, expenses:3000, mmfShare:50,
          eqReturn:7, srsTopup:15300, efMonths:6, srsInvest:'1', houseCash:160000, houseOA:70000, houseYear:2031},
-  targets: {'US Equity':45, 'Global Equity':30, 'EM Equity':10, 'SG Equity':5, 'Single Stock':10},
+  targets: {'US Equity':30, 'Global Equity':18, 'EM Equity':5, 'SG Equity':3, 'Single Stock':7, 'Bonds':5, 'Cash':15, 'CPF':17},
   house: {price:1000000, growth:2, year:2031, month:6, type:'private', residency:'SC', owned:0, loansOut:0,
           lender:'bank', tenure:30, rate:2.8, stress:'', legal:5000, reno:60000, stampFrom:'cash', oaBuffer:20000, useEquity:'0',
           ageNow:30, income:9000, coIncome:0, incomeGrowth:3, debts:0, coOA:0, coOAMonthly:0, coCash:0, coCashMonthly:0},
@@ -388,6 +411,8 @@ const clone = o => JSON.parse(JSON.stringify(o));
 let state;
 try { state = JSON.parse(localStorage.getItem(STORE)) || clone(SAMPLE); } catch { state = clone(SAMPLE); }
 // backfill any missing keys after upgrades
+// targets were equity-only before; reset to total-portfolio defaults once
+if (state.targets && !('Cash' in state.targets)) state.targets = clone(SAMPLE.targets);
 for (const k of ['cash','plan','targets','house']) state[k] = Object.assign({}, SAMPLE[k], state[k] || {});
 state.holdings = state.holdings || [];
 const save = () => { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch {} };
@@ -489,16 +514,18 @@ async function refresh(){
     : `updated ${fmtT(new Date())}`;
   const fxs = `USD/SGD ${plain(fx.USD||NaN,4)}`;
   if (!missing.length) setStatus('ok', `Live · ${src} · ${fxs}`);
-  else if (ok>0) setStatus('err', `${ok} of ${tickers.length} loaded · ${src}. No price for ${missing.join(', ')}${srv?' (add to tickers.txt)':''}: enter a manual price.`);
-  else setStatus('err', srv ? 'prices.json has none of your tickers. Add them to tickers.txt and run the workflow.' : 'Price source unreachable. Set up the GitHub price workflow, or enter manual prices.');
+  else if (ok>0) setStatus('err', `${ok} of ${tickers.length} loaded · ${src}. No price for ${missing.join(', ')}${srv?' (add to tickers.txt)':''}.`);
+  else setStatus('err', srv ? 'prices.json has none of your tickers. Add them to tickers.txt and run the workflow.' : 'Price source unreachable. Check the relay URL at the bottom of the page.');
+  if (!missing.length) snapshot(compute());   // record today's actual net worth
   recompute();
+  loadHistory();
 }
 function setStatus(kind, text){ $('#statusDot').className = 'dot ' + kind; $('#statusText').textContent = text; }
 
 // ---------- core calc ----------
 function holdingCalc(h){
   const p = prices[h.ticker.trim()] || {};
-  const manual = num(h.manual) > 0 ? num(h.manual) : null;
+  const manual = null;   // manual override removed
   const ccy = p.ccy || (h.ticker.toUpperCase().endsWith('.SI') ? 'SGD' : 'USD');
   const rate = ccy==='SGD' ? 1 : (fx[ccy] || null);
   const price = manual ?? (isFinite(p.price) ? p.price : null);
@@ -545,12 +572,11 @@ function renderHoldings(){
       <td class="in"><input class="w-t tick" data-f="ticker" value="${esc(h.ticker)}" aria-label="Ticker"></td>
       <td class="in"><input class="txt" data-f="platform" value="${esc(h.platform)}" style="width:80px" aria-label="Platform"></td>
       <td class="in"><select data-f="account" aria-label="Account">${ACCOUNTS.map(a=>`<option${a===h.account?' selected':''}>${a}</option>`).join('')}</select></td>
-      <td class="in"><select data-f="cls" aria-label="Class">${CLASSES.map(a=>`<option${a===h.cls?' selected':''}>${a}</option>`).join('')}</select></td>
+      <td class="in"><select data-f="cls" aria-label="Class">${HOLD_CLASSES.map(a=>`<option${a===h.cls?' selected':''}>${a}</option>`).join('')}</select></td>
       <td class="num muted" data-o="ccy">—</td>
       <td class="in"><input type="number" step="any" data-f="units" value="${esc(h.units)}" aria-label="Units"></td>
       <td class="in"><input type="number" step="any" data-f="cost" value="${esc(h.cost)}" aria-label="Average cost"></td>
       <td class="n" data-o="price">—</td>
-      <td class="in"><input type="number" step="any" data-f="manual" value="${esc(h.manual)}" placeholder="—" style="width:80px" aria-label="Manual price"></td>
       <td class="n" data-o="day">—</td>
       <td class="n" data-o="value">—</td>
       <td class="n" data-o="cost">—</td>
@@ -574,14 +600,14 @@ function updateHoldingCells(R){
     o('cost').textContent = c.costSgd!=null ? sgd(c.costSgd) : '—';
     o('pl').innerHTML = c.pl!=null ? `<span class="${cls(c.pl)}">${signed(c.pl)}</span>` : '—';
     o('plp').innerHTML = (c.pl!=null && c.costSgd) ? `<span class="${cls(c.pl)}">${pct(c.pl/c.costSgd,1,true)}</span>` : '—';
-    o('wt').textContent = (c.value!=null && R.allEq) ? pct(c.value/R.allEq,1) : '—';
+    o('wt').textContent = (c.value!=null && R.total) ? pct(c.value/R.total,1) : '—';   // % of total net worth
   });
   const tf = $('#holdTbl tfoot');
   const val = R.allEq, cost = R.costTot, pl = R.plTot;
-  tf.innerHTML = `<tr class="total"><td colspan="10">Total listed holdings <span class="muted" style="font-weight:400">· day ${R.dayTot?`<span class="${cls(R.dayTot)}">${signed(R.dayTot)}</span>`:'—'}</span></td>
+  tf.innerHTML = `<tr class="total"><td colspan="9">Total listed holdings <span class="muted" style="font-weight:400">· day ${R.dayTot?`<span class="${cls(R.dayTot)}">${signed(R.dayTot)}</span>`:'—'}</span></td>
     <td class="n">${sgd(val)}</td><td class="n">${sgd(cost)}</td>
     <td class="n"><span class="${cls(pl)}">${signed(pl)}</span></td>
-    <td class="n"><span class="${cls(pl)}">${cost?pct(pl/cost,1,true):'—'}</span></td><td class="n">100%</td><td></td></tr>`;
+    <td class="n"><span class="${cls(pl)}">${cost?pct(pl/cost,1,true):'—'}</span></td><td class="n">${R.total?pct(val/R.total,1):'—'}</td><td></td></tr>`;
 }
 
 // ---------- render: summary + liquidity ----------
@@ -617,19 +643,23 @@ function renderTargetsInputs(){
   $('#targetFields').innerHTML = CLASSES.map(c=>`<label>${c}<input type="number" step="1" data-k="targets.${c}" value="${esc(state.targets[c])}"></label>`).join('');
 }
 function classTotals(R){
-  const t = Object.fromEntries(CLASSES.map(c=>[c,0]));
+  const t = Object.fromEntries(CLASSES.map(c=>[c,0])), C = state.cash;
   R.H.forEach(x=>{ t[x.h.cls] = (t[x.h.cls]||0) + (x.c.value||0); });
+  t['Bonds'] += num(C.srsOther);                                   // FSMOne bond fund in SRS
+  t['Cash']  += num(C.savings) + num(C.mmf) + num(C.srsCash);      // savings + Syfe Cash+ + SRS cash
+  t['CPF']   += num(C.cpfOA) + num(C.cpfSA) + num(C.cpfMA);
   return t;
 }
 function renderAlloc(R){
   const ct = classTotals(R);
   const tsum = CLASSES.reduce((s,c)=>s+num(state.targets[c]),0);
   $('#targetSum').innerHTML = `Targets sum to <strong class="${Math.abs(tsum-100)<0.01?'':'warnc'}">${tsum}%</strong>${Math.abs(tsum-100)<0.01?'':' — should be 100%'}.`;
-  const sat = (ct['Single Stock']||0)/R.allEq || 0;
-  $('#allocPanel').innerHTML = `<span class="eyebrow">Current vs target · ${sgd(R.allEq)}</span>` + CLASSES.map(c=>{
-    const w = R.allEq ? ct[c]/R.allEq : 0, tg = num(state.targets[c])/100, d = w - tg;
+  const eqTot = EQ_CLASSES.reduce((s,c)=>s+ct[c],0);
+  const satT = R.total ? (ct['Single Stock']||0)/R.total : 0, satE = eqTot ? (ct['Single Stock']||0)/eqTot : 0;
+  $('#allocPanel').innerHTML = `<span class="eyebrow">Current vs target · total ${sgd(R.total)}</span>` + CLASSES.map(c=>{
+    const w = R.total ? ct[c]/R.total : 0, tg = num(state.targets[c])/100, d = w - tg;
     return `<div class="alloc-row"><span>${c}</span><div class="alloc-track"><div class="alloc-fill" style="width:${Math.min(w*100,100)}%"></div><div class="alloc-tgt" style="left:calc(${Math.min(tg*100,100)}% - 1px)"></div></div><span class="num" style="text-align:right">${pct(w)} <span class="${Math.abs(d)>0.05?'warnc':'muted'}">(${pct(d,1,true)})</span></span></div>`;
-  }).join('') + `<p class="note">Satellite (single stocks) at <strong>${pct(sat)}</strong> of equity${sat>0.2?' — above a 20% cap':''}. Core index ETFs at ${pct(1-sat)}.</p>`;
+  }).join('') + `<p class="note">Equity is <strong>${pct(eqTot/R.total||0)}</strong> of net worth. Single stocks are ${pct(satT)} of net worth and ${pct(satE)} of equity${satE>0.2?', above a 20% cap':''}.</p>`;
 
   const byCcy = {SGD: R.tiers[0] + R.tiers[2] - R.srsEq - R.cpfisEq};
   R.H.forEach(x=>{ byCcy[x.c.ccy] = (byCcy[x.c.ccy]||0) + (x.c.value||0); });
@@ -718,12 +748,12 @@ function renderPlan(R){
   // DCA direction
   const ct = classTotals(R);
   const newMoney = num(P.dca)*12;
-  const futureTot = R.allEq + newMoney;
-  const need = CLASSES.map(c=>({c, cur:ct[c]||0, tg:num(state.targets[c])/100}))
+  const futureTot = R.total + newMoney;   // total-portfolio basis; DCA goes to equity classes only
+  const need = EQ_CLASSES.map(c=>({c, cur:ct[c]||0, tg:num(state.targets[c])/100}))
     .map(x=>({...x, gap: Math.max(0, x.tg*futureTot - x.cur)}));
   const gapSum = need.reduce((s,x)=>s+x.gap,0);
   $('#dcaTbl tbody').innerHTML = need.map(x=>{
-    const buy = gapSum ? x.gap/gapSum*newMoney : 0, w = R.allEq ? x.cur/R.allEq : 0;
+    const buy = gapSum ? x.gap/gapSum*newMoney : 0, w = R.total ? x.cur/R.total : 0;
     return `<tr><td>${x.c}</td><td class="n">${pct(w)}</td><td class="n">${pct(x.tg)}</td><td class="n ${Math.abs(w-x.tg)>0.05?'warnc':''}">${pct(w-x.tg,1,true)}</td><td class="n">${sgd(buy)}</td><td class="n">${sgd(buy/12)}</td></tr>`;
   }).join('') + `<tr class="total"><td colspan="4">Total new money (${sgd(num(P.dca))} × 12)</td><td class="n">${sgd(newMoney)}</td><td class="n">${sgd(num(P.dca))}</td></tr>`;
 }
@@ -864,13 +894,147 @@ function renderHouse(R){
   $('#houseNote').innerHTML = parts.join(' ');
 }
 
+// ---------- net worth over time ----------
+const NW_START = '2026-09-30';
+const todayKey = () => new Date().toLocaleDateString('en-CA');           // YYYY-MM-DD, local (SGT)
+let hist = null, histKey = '', histBusy = false, nwChart = null, nwView = 'total';
+
+async function fetchHistory(sym, range){
+  const j = await fetchJSON(`${state.relay}/?s=${encodeURIComponent(sym)}&r=${range}`, 12000);
+  const r = j?.chart?.result?.[0]; if (!r?.timestamp) throw new Error('No history');
+  const off = r.meta?.gmtoffset || 0, gbp = (r.meta?.currency==='GBp' || r.meta?.currency==='GBX');
+  const cl = r.indicators?.quote?.[0]?.close || [], out = {};
+  r.timestamp.forEach((t,i)=>{ if (cl[i]!=null) out[new Date((t+off)*1000).toISOString().slice(0,10)] = gbp ? cl[i]/100 : cl[i]; });
+  return out;
+}
+function rangeFor(start){
+  const days = (Date.now() - new Date(start).getTime())/864e5;
+  return days < 85 ? '3mo' : days < 175 ? '6mo' : days < 360 ? '1y' : days < 720 ? '2y' : '5y';
+}
+async function loadHistory(){
+  if (!state.relay || histBusy) return;
+  const syms = [...new Set(state.holdings.map(h=>h.ticker.trim()).filter(Boolean))];
+  const ccys = [...new Set(state.holdings.map(h=>holdingCalc(h).ccy).filter(c=>c!=='SGD'))];
+  const all = [...syms, ...ccys.map(c=>c+'SGD=X')];
+  const key = all.join(',') + '|' + todayKey();
+  if (hist && key === histKey) return;
+  histBusy = true;
+  const range = rangeFor(NW_START);
+  const res = await Promise.allSettled(all.map(s=>fetchHistory(s, range)));
+  hist = {}; res.forEach((r,i)=>{ if (r.status==='fulfilled') hist[all[i]] = r.value; });
+  histKey = key; histBusy = false;
+  recompute();
+}
+// value of a symbol on date d, carrying the last close forward
+function closeOn(sym, d){
+  const h = hist?.[sym]; if (!h) return null;
+  let best = null, bestD = '';
+  for (const k in h){ if (k <= d && k > bestD){ bestD = k; best = h[k]; } }
+  if (best == null){ const ks = Object.keys(h).sort(); best = ks.length ? h[ks[0]] : null; }
+  return best;
+}
+function components(R){
+  const C = state.cash;
+  let eq = 0, bonds = num(C.srsOther);
+  R.H.forEach(x=>{ if (x.h.cls==='Bonds') bonds += x.c.value||0; else eq += x.c.value||0; });
+  return {eq, bonds, cash: num(C.savings)+num(C.mmf)+num(C.srsCash), cpf: num(C.cpfOA)+num(C.cpfSA)+num(C.cpfMA)};
+}
+function reconstruct(d, R, now){
+  // today's units and today's non-equity balances, priced at closes on date d
+  let eq = 0, bonds = now.bonds - R.H.filter(x=>x.h.cls==='Bonds').reduce((s,x)=>s+(x.c.value||0),0);
+  for (const x of R.H){
+    const units = num(x.h.units); if (!units) continue;
+    const px = closeOn(x.h.ticker.trim(), d) ?? x.c.price; if (px == null) continue;
+    const fxd = x.c.ccy==='SGD' ? 1 : (closeOn(x.c.ccy+'SGD=X', d) ?? x.c.rate); if (!fxd) continue;
+    const v = units*px*fxd; if (x.h.cls==='Bonds') bonds += v; else eq += v;
+  }
+  return {eq, bonds, cash: now.cash, cpf: now.cpf};
+}
+function snapshot(R){
+  const c = components(R); state.snap = state.snap || {};
+  state.snap[todayKey()] = {eq:Math.round(c.eq), bonds:Math.round(c.bonds), cash:Math.round(c.cash), cpf:Math.round(c.cpf)};
+  save();
+}
+function nwSeries(R){
+  const now = components(R), snap = state.snap || {}, today = todayKey();
+  const snapDates = Object.keys(snap).filter(d=>d>=NW_START && d<today).sort();
+  const firstSnap = snapDates[0] || today;
+  const set = new Set(snapDates);
+  if (hist) for (const s in hist) for (const d in hist[s]) if (d>=NW_START && d<firstSnap && d<today) set.add(d);
+  const dates = [...set].sort();
+  const rows = dates.map(d=>({d, real: !!snap[d], ...(snap[d] || reconstruct(d, R, now))}));
+  rows.push({d: today, real: true, ...now});
+  rows.forEach(r=>r.total = r.eq + r.bonds + r.cash + r.cpf);
+  return {rows, firstSnap};
+}
+const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const fmtD = d => new Date(d+'T00:00:00').toLocaleDateString('en-SG',{day:'numeric',month:'short'});
+const kfmt = v => 'S$' + (Math.abs(v)>=1e6 ? (v/1e6).toFixed(2)+'m' : Math.round(v/1e3)+'k');
+
+function renderNW(R){
+  const {rows, firstSnap} = nwSeries(R);
+  const first = rows[0], last = rows[rows.length-1];
+  const chg = last.total - first.total, chgEq = (last.eq+last.bonds) - (first.eq+first.bonds);
+  $('#nwStats').innerHTML = `
+    <span><span class="muted">${fmtD(first.d)}</span><b>${sgd(first.total)}</b></span>
+    <span><span class="muted">Now</span><b>${sgd(last.total)}</b></span>
+    <span><span class="muted">Change</span><b class="${cls(chg)}">${signed(chg)} <span style="font-size:13px">(${pct(first.total?chg/first.total:0,1,true)})</span></b></span>
+    <span><span class="muted">Market move (equity + bonds)</span><b class="${cls(chgEq)}">${signed(chgEq)}</b></span>`;
+  const reconN = rows.filter(r=>!r.real).length;
+  $('#nwNote').textContent = !state.relay ? 'Set the price relay URL at the bottom to load price history since 30 Sep.'
+    : !hist ? 'Loading price history…'
+    : reconN ? `${fmtD(rows[0].d)} to ${fmtD(rows[reconN-1].d)} is reconstructed: today's units and today's cash, SRS and CPF balances, priced at each day's closing prices and USD/SGD. From ${fmtD(firstSnap)} the page saves an actual snapshot each day it is opened.`
+    : 'All points are actual daily snapshots.';
+
+  if (!window.Chart){ $('#nwNote').textContent = 'Chart library did not load (offline?). Figures above are still correct.'; return; }
+  const ink = cssVar('--muted'), line = cssVar('--line'), surf = cssVar('--surface'), fg = cssVar('--fg');
+  const labels = rows.map(r=>fmtD(r.d));
+  const splitIdx = rows.findIndex(r=>r.real);
+  const dash = ctx => (ctx.p1DataIndex <= splitIdx && splitIdx > 0) ? [5,4] : undefined;
+  let datasets;
+  if (nwView === 'total'){
+    datasets = [{label:'Net worth', data: rows.map(r=>r.total), borderColor: cssVar('--s1'), backgroundColor: cssVar('--s1'),
+      borderWidth: 2, pointRadius: 0, pointHoverRadius: 5, tension: 0.15, segment:{borderDash: dash}}];
+  } else {
+    const mk = (label, key, v) => ({label, data: rows.map(r=>r[key]), fill: true, stack: 'nw', borderColor: surf, borderWidth: 2,
+      backgroundColor: cssVar(v), pointRadius: 0, pointHoverRadius: 4, tension: 0.15});
+    datasets = [mk('CPF','cpf','--s4'), mk('Cash','cash','--s3'), mk('Bonds','bonds','--s2'), mk('Equities','eq','--s1')];
+  }
+  const cfg = {
+    type: 'line', data: {labels, datasets},
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      interaction: {mode: 'index', intersect: false},
+      plugins: {
+        legend: {display: nwView!=='total', position: 'top', align: 'start', reverse: true, labels: {color: fg, boxWidth: 10, boxHeight: 10, usePointStyle: true, pointStyle: 'rectRounded', font:{family:'"IBM Plex Sans", system-ui, sans-serif', size:12}}},
+        tooltip: {callbacks: {
+          label: c => ` ${c.dataset.label}: ${sgd(c.parsed.y)}`,
+          footer: items => nwView==='total' ? (rows[items[0].dataIndex].real ? 'Actual' : 'Reconstructed') : `Total: ${sgd(rows[items[0].dataIndex].total)}`
+        }}
+      },
+      scales: {
+        x: {ticks: {color: ink, maxTicksLimit: 8, maxRotation: 0, font:{family:'"IBM Plex Mono", ui-monospace, Menlo, monospace', size:11}}, grid: {display: false}, border: {color: line}},
+        y: {stacked: nwView!=='total', beginAtZero: nwView!=='total', ticks: {color: ink, callback: v => kfmt(v), font:{family:'"IBM Plex Mono", ui-monospace, Menlo, monospace', size:11}}, grid: {color: line}, border: {display: false}}
+      }
+    }
+  };
+  if (nwChart && nwChart.$view === nwView){ nwChart.data = cfg.data; nwChart.options = cfg.options; nwChart.update('none'); }
+  else { nwChart?.destroy(); nwChart = new Chart($('#nwChart'), cfg); nwChart.$view = nwView; }
+}
+['nwTotal','nwComp'].forEach(id=>$('#'+id).addEventListener('click', ()=>{
+  nwView = id==='nwTotal' ? 'total' : 'comp';
+  $('#nwTotal').setAttribute('aria-pressed', nwView==='total'); $('#nwComp').setAttribute('aria-pressed', nwView!=='total');
+  nwChart?.destroy(); nwChart = null; recompute();
+}));
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', ()=>{ nwChart?.destroy(); nwChart = null; recompute(); });
+
 // ---------- orchestration ----------
 function fillInputs(){
   document.querySelectorAll('[data-k]').forEach(el=>{ const v = get(el.dataset.k); el.value = v ?? ''; });
 }
 function recompute(){
   const R = compute();
-  updateHoldingCells(R); renderSummary(R); renderAlloc(R); renderPlan(R); renderHouse(R);
+  updateHoldingCells(R); renderSummary(R); renderAlloc(R); renderPlan(R); renderHouse(R); renderNW(R);
   $('#sampleBanner').hidden = !state.sample;
 }
 
