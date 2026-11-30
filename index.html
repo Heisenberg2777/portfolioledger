@@ -567,7 +567,8 @@ async function refresh(){
   if (!missing.length) setStatus('ok', `Live · ${src} · ${fxs}`);
   else if (ok>0) setStatus('err', `${ok} of ${tickers.length} loaded · ${src}. No price for ${missing.join(', ')}${srv?' (add to tickers.txt)':''}.`);
   else setStatus('err', srv ? 'prices.json has none of your tickers. Add them to tickers.txt and run the workflow.' : 'Price source unreachable. Check the relay URL at the bottom of the page.');
-  if (!missing.length) snapshot(compute());   // record today's actual net worth
+  pricedOK = state.holdings.every(h=>!num(h.units) || isFinite(prices[h.ticker.trim()]?.price));
+  if (pricedOK) snapshot(compute());   // record today's actual net worth
   recompute();
   loadHistory();
 }
@@ -1017,6 +1018,7 @@ function renderHouse(R){
 const NW_START = '2026-09-30';
 const todayKey = () => new Date().toLocaleDateString('en-CA');           // YYYY-MM-DD, local (SGT)
 let hist = null, histKey = '', histBusy = false, nwChart = null, nwView = 'total';
+var pricedOK = false;
 
 async function fetchHistory(sym, range){
   const j = await fetchJSON(`${state.relay}/?s=${encodeURIComponent(sym)}&r=${range}`, 12000);
@@ -1058,7 +1060,7 @@ function components(R){
   R.H.forEach(x=>{ if (x.h.cls==='Bonds') bonds += x.c.value||0; else eq += x.c.value||0; });
   return {eq, bonds, cash: num(C.savings)+num(C.mmf)+num(C.srsCash), cpf: num(C.cpfOA)+num(C.cpfSA)+num(C.cpfMA)};
 }
-function reconstruct(d, R, now){
+function reconstruct(d, R, now, base){
   // today's units and today's non-equity balances, priced at closes on date d
   let eq = 0, bonds = now.bonds - R.H.filter(x=>x.h.cls==='Bonds').reduce((s,x)=>s+(x.c.value||0),0);
   for (const x of R.H){
@@ -1067,6 +1069,7 @@ function reconstruct(d, R, now){
     const fxd = x.c.ccy==='SGD' ? 1 : (closeOn(x.c.ccy+'SGD=X', d) ?? x.c.rate); if (!fxd) continue;
     const v = units*px*fxd; if (x.h.cls==='Bonds') bonds += v; else eq += v;
   }
+  if (base){ bonds += base.bonds - now.bonds; return {eq, bonds, cash: base.cash, cpf: base.cpf}; }
   return {eq, bonds, cash: now.cash, cpf: now.cpf};
 }
 function snapshot(R){
@@ -1081,7 +1084,8 @@ function nwSeries(R){
   const set = new Set(snapDates);
   if (hist) for (const s in hist) for (const d in hist[s]) if (d>=NW_START && d<firstSnap && d<today) set.add(d);
   const dates = [...set].sort();
-  const rows = dates.map(d=>({d, real: !!snap[d], ...(snap[d] || reconstruct(d, R, now))}));
+  const base = snapDates.length ? snap[snapDates[0]] : null;   // balances frozen at first saved day
+  const rows = dates.map(d=>({d, real: !!snap[d], ...(snap[d] || reconstruct(d, R, now, base))}));
   rows.push({d: today, real: true, ...now});
   rows.forEach(r=>r.total = r.eq + r.bonds + r.cash + r.cpf);
   return {rows, firstSnap};
@@ -1102,7 +1106,7 @@ function renderNW(R){
   const reconN = rows.filter(r=>!r.real).length;
   $('#nwNote').textContent = !state.relay ? 'Set the price relay URL at the bottom to load price history since 30 Sep.'
     : !hist ? 'Loading price history…'
-    : reconN ? `${fmtD(rows[0].d)} to ${fmtD(rows[reconN-1].d)} is reconstructed: today's units and today's cash, SRS and CPF balances, priced at each day's closing prices and USD/SGD. From ${fmtD(firstSnap)} the page saves an actual snapshot each day it is opened.`
+    : reconN ? `${fmtD(rows[0].d)} to ${fmtD(rows[reconN-1].d)} is reconstructed: today's units, priced at each day's closing prices and USD/SGD, with cash, bond fund and CPF held at ${firstSnap<todayKey()?'your first saved day ('+fmtD(firstSnap)+')':'today'}. From ${fmtD(firstSnap)} each day you open the page is saved as an actual snapshot.`
     : 'All points are actual daily snapshots.';
 
   if (!window.Chart){ $('#nwNote').textContent = 'Chart library did not load (offline?). Figures above are still correct.'; return; }
@@ -1159,7 +1163,7 @@ function recompute(){
 
 document.addEventListener('input', e=>{
   const el = e.target;
-  if (el.dataset.k){ set(el.dataset.k, el.type==='number' ? (el.value===''?'':num(el.value)) : el.value); save(); recompute(); return; }
+  if (el.dataset.k){ set(el.dataset.k, el.type==='number' ? (el.value===''?'':num(el.value)) : el.value); save(); if (pricedOK) snapshot(compute()); recompute(); return; }
   const tr = el.closest('#holdTbl tbody tr');
   if (tr && el.dataset.f){
     const h = state.holdings.find(x=>String(x.id)===tr.dataset.id); if(!h) return;
