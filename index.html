@@ -121,6 +121,12 @@ tr.hl td{background:var(--accent-soft)}
 .seg button{border:none;border-radius:0;padding:5px 12px}
 .seg button[aria-pressed="true"]{background:var(--accent);color:var(--surface)}
 .chart-box{position:relative;height:300px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-top:-12px}
+.tabs a{padding:9px 14px;color:var(--muted);text-decoration:none;font-weight:500;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs a:hover{color:var(--fg)}
+.tabs a[aria-selected="true"]{color:var(--fg);border-bottom-color:var(--accent)}
+.tabpane{display:grid;gap:28px;min-width:0}
+[hidden]{display:none!important}
 footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding-top:14px;display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;align-items:center}
 @media (max-width:860px){.strip{grid-template-columns:repeat(2,minmax(0,1fr))}.grid3{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}}
 @media (max-width:420px){.fields{grid-template-columns:1fr}.alloc-row{grid-template-columns:84px minmax(0,1fr) 96px}.nav .big{font-size:28px}}
@@ -142,6 +148,13 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
     <button class="primary" id="refreshBtn">Refresh prices</button>
   </div>
 </header>
+
+<nav class="tabs" role="tablist" aria-label="Views">
+  <a href="#portfolio" role="tab" id="tabBtnPortfolio" aria-selected="true">Portfolio</a>
+  <a href="#house" role="tab" id="tabBtnHouse" aria-selected="false">House plan</a>
+</nav>
+
+<div class="tabpane" id="tab-portfolio" role="tabpanel" aria-labelledby="tabBtnPortfolio">
 
 <div class="banner" id="sampleBanner" hidden>
   <span>These are <strong>sample figures</strong>. Replace units, costs and balances with your own. Everything saves in this browser.</span>
@@ -172,7 +185,7 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
   <div class="card scroll">
     <table id="holdTbl">
       <thead><tr>
-        <th>Ticker</th><th>Platform</th><th>Account</th><th>Class</th><th>Ccy</th>
+        <th>Ticker</th><th>Platform</th><th>Account</th><th>Class</th><th>Type</th><th>Ccy</th>
         <th class="n">Units</th><th class="n">Avg cost</th>
         <th class="n">Price</th><th class="n">Day</th>
         <th class="n">Value SGD</th><th class="n">Cost SGD</th><th class="n">P/L SGD</th><th class="n">P/L %</th><th class="n">Wt</th><th></th>
@@ -259,6 +272,14 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
   </div>
 </section>
 
+<!-- DRIFT -->
+<section>
+  <div class="sec-head"><h2>Allocation drift</h2><span class="muted" style="font-size:12px">% of total net worth · gap = amount to add (+) or trim (−) to hit target</span></div>
+  <div class="card scroll">
+    <table id="dcaTbl"><thead><tr><th>Class</th><th class="n">Current S$</th><th class="n">Current %</th><th class="n">Target %</th><th class="n">Drift</th><th class="n">Gap to target S$</th></tr></thead><tbody></tbody></table>
+  </div>
+</section>
+
 <!-- PLAN -->
 <section>
   <div class="sec-head"><h2 id="planTitle">2027 plan</h2><span class="muted" style="font-size:12px" id="planSub"></span></div>
@@ -284,7 +305,7 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
         <label>Emergency months target<input data-k="plan.efMonths" type="number" step="1"></label>
         <label>SRS top-up invested in equity?<select data-k="plan.srsInvest"><option value="1">Yes</option><option value="0">No, cash</option></select></label>
       </div>
-      <p class="note">House target, price and loan settings are in <a href="#house" style="color:var(--accent)">House purchase plan</a> below.</p>
+      <p class="note">House target, price and loan settings are on the <a href="#house" style="color:var(--accent)">House plan</a> tab.</p>
     </div>
     <div class="card panel" id="goalPanel"></div>
   </div>
@@ -294,15 +315,38 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
       <tbody></tbody>
     </table>
   </div>
-  <div class="card panel">
-    <span class="eyebrow">Where the next 12 months of DCA should go</span>
-    <div class="scroll"><table id="dcaTbl"><thead><tr><th>Class</th><th class="n">Current</th><th class="n">Target</th><th class="n">Drift</th><th class="n">Suggested buy SGD</th><th class="n">Per month</th></tr></thead><tbody></tbody></table></div>
-    <p class="note">Weights are % of total net worth; DCA money goes to equity classes only. New money is directed to underweight classes first, so you rebalance without selling (no realised loss, no extra fees). The projection uses monthly compounding at the rates you set; CPF extra interest on the first S$60k is not included, so CPF figures are slightly conservative.</p>
-  </div>
+  <p class="note">The projection uses monthly compounding at the rates you set; CPF extra interest on the first S$60k is not included, so CPF figures are slightly conservative.</p>
 </section>
 
+<!-- CPF OA -->
+<section>
+  <div class="sec-head"><h2>CPF OA projection</h2><span class="muted" style="font-size:12px">You and partner · year-end balances · monthly interest accrual at the OA rate</span></div>
+  <div class="card panel">
+    <div class="fields" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">
+      <label>Partner CPF OA now<input data-k="house.coOA" type="number" step="1000"></label>
+      <label>Partner OA / month<input data-k="house.coOAMonthly" type="number" step="50"></label>
+      <label>Contribution growth % p.a. (from 2028)<input data-k="plan.oaGrowth" type="number" step="0.5"></label>
+      <label>Project to year<input data-k="plan.oaEndYear" type="number" step="1" placeholder="house year"></label>
+    </div>
+    <p class="note">Your OA balance and monthly OA come from Balances and the 2027 plan. Age 35 and below, OA receives 23% of monthly wages up to the ordinary wage ceiling; check your CPF statement for the actual monthly amount. The OA interest rate is set in Balances.</p>
+  </div>
+  <div class="card scroll">
+    <table id="oaTbl">
+      <thead>
+        <tr><th></th><th class="n" colspan="4" style="text-align:center">You</th><th class="n" colspan="4" style="text-align:center">Partner</th><th class="n" colspan="2" style="text-align:center">Combined</th></tr>
+        <tr><th>Year</th><th class="n">Opening</th><th class="n">Contrib.</th><th class="n">Interest</th><th class="n">Closing</th><th class="n">Opening</th><th class="n">Contrib.</th><th class="n">Interest</th><th class="n">Closing</th><th class="n">OA total</th><th class="n">Since now</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <p class="note" id="oaNote"></p>
+</section>
+
+</div>
+
+<div class="tabpane" id="tab-house" role="tabpanel" aria-labelledby="tabBtnHouse" hidden>
 <!-- HOUSE -->
-<section id="house">
+<section id="house-plan">
   <div class="sec-head"><h2>House purchase plan</h2><span class="muted" style="font-size:12px" id="houseSub"></span></div>
   <div class="grid3">
     <div class="card panel">
@@ -338,14 +382,12 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
         <label>Your age now<input data-k="house.ageNow" type="number" step="1"></label>
         <label>Income growth % p.a.<input data-k="house.incomeGrowth" type="number" step="0.5"></label>
         <label>Your gross income / mo<input data-k="house.income" type="number" step="100"></label>
-        <label>Co-buyer gross / mo<input data-k="house.coIncome" type="number" step="100"></label>
+        <label>Partner gross / mo<input data-k="house.coIncome" type="number" step="100"></label>
         <label>Other debt payments / mo<input data-k="house.debts" type="number" step="50"></label>
-        <label>Co-buyer CPF OA now<input data-k="house.coOA" type="number" step="1000"></label>
-        <label>Co-buyer OA / mo<input data-k="house.coOAMonthly" type="number" step="50"></label>
-        <label>Co-buyer cash now<input data-k="house.coCash" type="number" step="1000"></label>
-        <label>Co-buyer cash saving / mo<input data-k="house.coCashMonthly" type="number" step="100"></label>
+        <label>Partner cash now<input data-k="house.coCash" type="number" step="1000"></label>
+        <label>Partner cash saving / mo<input data-k="house.coCashMonthly" type="number" step="100"></label>
       </div>
-      <p class="note">Your own cash, OA and monthly flows come from the balances and 2027 plan above. Your emergency fund is held back and not spent on the house.</p>
+      <p class="note">Your cash, OA and monthly flows come from the Portfolio tab (Balances, 2027 plan). Partner OA is set in the CPF OA projection there. Your emergency fund is held back and not spent on the house.</p>
     </div>
   </div>
   <div class="grid2 house">
@@ -361,6 +403,8 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
   <p class="note" id="houseNote"></p>
   <p class="note">Rules used (as at Nov 2026): BSD 1–6% tiers from 15 Feb 2023; ABSD from 27 Apr 2023 (citizen 0/20/30%, PR 5/30/35%, foreigner 60%); bank LTV 75% for a first loan (55% if tenure over 30 years, 25 for HDB, or loan runs past age 65), minimum 5% cash (10% on the reduced LTV), 25% cash with an existing loan; HDB loan LTV 75%; TDSR 55%; MSR 30% for HDB and new ECs; stress-test rate 4% for private (3% HDB loans). For private property, CPF use beyond the Valuation Limit requires setting aside the Basic Retirement Sum. Rules change: check IRAS, MAS and CPF before committing.</p>
 </section>
+
+</div>
 
 <footer>
   <span style="display:grid;gap:8px">
@@ -382,7 +426,8 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
 (() => {
 'use strict';
 const STORE = 'portfolio-ledger-v1';
-const EQ_CLASSES = ['US Equity','Global Equity','EM Equity','SG Equity','Single Stock'];
+const EQ_CLASSES = ['US Equity','Global Equity','EM Equity','SG Equity'];
+const TYPES = ['ETF','Stock'];
 const HOLD_CLASSES = [...EQ_CLASSES, 'Bonds'];
 const CLASSES = [...EQ_CLASSES, 'Bonds', 'Cash', 'CPF'];   // total-portfolio allocation classes
 const ACCOUNTS = ['Cash','SRS','CPFIS'];
@@ -390,17 +435,17 @@ const ACCOUNTS = ['Cash','SRS','CPFIS'];
 const SAMPLE = {
   sample: true,
   holdings: [
-    {id:1, ticker:'CSPX.L', platform:'IBKR',   account:'Cash', cls:'US Equity',     units:40,  cost:560,  costFx:1.35, manual:''},
-    {id:2, ticker:'VWRA.L', platform:'IBKR',   account:'Cash', cls:'Global Equity', units:150, cost:128,  costFx:1.35, manual:''},
-    {id:3, ticker:'EIMI.L', platform:'IBKR',   account:'Cash', cls:'EM Equity',     units:100, cost:33,   costFx:1.35, manual:''},
-    {id:4, ticker:'D05.SI', platform:'Moomoo', account:'Cash', cls:'SG Equity',     units:300, cost:38,   costFx:'',   manual:''},
-    {id:5, ticker:'GOOG',   platform:'Moomoo', account:'Cash', cls:'Single Stock',  units:15,  cost:170,  costFx:1.35, manual:''}
+    {id:1, ticker:'CSPX.L', platform:'IBKR',   account:'Cash', cls:'US Equity',     type:'ETF',     units:40,  cost:560,  costFx:1.35, manual:''},
+    {id:2, ticker:'VWRA.L', platform:'IBKR',   account:'Cash', cls:'Global Equity', type:'ETF', units:150, cost:128,  costFx:1.35, manual:''},
+    {id:3, ticker:'EIMI.L', platform:'IBKR',   account:'Cash', cls:'EM Equity',     type:'ETF',     units:100, cost:33,   costFx:1.35, manual:''},
+    {id:4, ticker:'D05.SI', platform:'Moomoo', account:'Cash', cls:'SG Equity',     type:'Stock',     units:300, cost:38,   costFx:'',   manual:''},
+    {id:5, ticker:'GOOGL',  platform:'Moomoo', account:'Cash', cls:'US Equity',     type:'Stock',  units:15,  cost:170,  costFx:1.35, manual:''}
   ],
   cash: {savings:30000, savingsRate:2.0, mmf:20000, mmfRate:2.2, srsCash:5000, srsCashRate:0.05, srsOther:0, srsOtherRate:3.5,
          cpfOA:40000, cpfOARate:2.5, cpfSA:25000, cpfSARate:4.0, cpfMA:20000, cpfMARate:4.0},
   plan: {dca:1500, saveMonthly:1500, oaMonthly:1200, saMonthly:400, maMonthly:500, expenses:3000, mmfShare:50,
-         eqReturn:7, srsTopup:15300, efMonths:6, srsInvest:'1', houseCash:160000, houseOA:70000, houseYear:2031},
-  targets: {'US Equity':30, 'Global Equity':18, 'EM Equity':5, 'SG Equity':3, 'Single Stock':7, 'Bonds':5, 'Cash':15, 'CPF':17},
+         eqReturn:7, oaGrowth:3, srsTopup:15300, efMonths:6, srsInvest:'1', houseCash:160000, houseOA:70000, houseYear:2031},
+  targets: {'US Equity':37, 'Global Equity':18, 'EM Equity':5, 'SG Equity':3, 'Bonds':5, 'Cash':15, 'CPF':17},
   house: {price:1000000, growth:2, year:2031, month:6, type:'private', residency:'SC', owned:0, loansOut:0,
           lender:'bank', tenure:30, rate:2.8, stress:'', legal:5000, reno:60000, stampFrom:'cash', oaBuffer:20000, useEquity:'0',
           ageNow:30, income:9000, coIncome:0, incomeGrowth:3, debts:0, coOA:0, coOAMonthly:0, coCash:0, coCashMonthly:0},
@@ -413,6 +458,12 @@ try { state = JSON.parse(localStorage.getItem(STORE)) || clone(SAMPLE); } catch 
 // backfill any missing keys after upgrades
 // targets were equity-only before; reset to total-portfolio defaults once
 if (state.targets && !('Cash' in state.targets)) state.targets = clone(SAMPLE.targets);
+// 'Single Stock' class retired: stocks now sit in US / SG Equity with type = Stock
+if (state.targets && 'Single Stock' in state.targets){ state.targets['US Equity'] = (+state.targets['US Equity']||0) + (+state.targets['Single Stock']||0); delete state.targets['Single Stock']; }
+(state.holdings||[]).forEach(h=>{
+  if (!h.type) h.type = (h.cls==='Single Stock' || /^D05\.SI$/i.test(h.ticker||'')) ? 'Stock' : 'ETF';
+  if (h.cls==='Single Stock') h.cls = /\.SI$/i.test(h.ticker||'') ? 'SG Equity' : 'US Equity';
+});
 for (const k of ['cash','plan','targets','house']) state[k] = Object.assign({}, SAMPLE[k], state[k] || {});
 state.holdings = state.holdings || [];
 const save = () => { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch {} };
@@ -573,6 +624,7 @@ function renderHoldings(){
       <td class="in"><input class="txt" data-f="platform" value="${esc(h.platform)}" style="width:80px" aria-label="Platform"></td>
       <td class="in"><select data-f="account" aria-label="Account">${ACCOUNTS.map(a=>`<option${a===h.account?' selected':''}>${a}</option>`).join('')}</select></td>
       <td class="in"><select data-f="cls" aria-label="Class">${HOLD_CLASSES.map(a=>`<option${a===h.cls?' selected':''}>${a}</option>`).join('')}</select></td>
+      <td class="in"><select data-f="type" aria-label="Type">${TYPES.map(a=>`<option${a===(h.type||'ETF')?' selected':''}>${a}</option>`).join('')}</select></td>
       <td class="num muted" data-o="ccy">—</td>
       <td class="in"><input type="number" step="any" data-f="units" value="${esc(h.units)}" aria-label="Units"></td>
       <td class="in"><input type="number" step="any" data-f="cost" value="${esc(h.cost)}" aria-label="Average cost"></td>
@@ -604,7 +656,7 @@ function updateHoldingCells(R){
   });
   const tf = $('#holdTbl tfoot');
   const val = R.allEq, cost = R.costTot, pl = R.plTot;
-  tf.innerHTML = `<tr class="total"><td colspan="9">Total listed holdings <span class="muted" style="font-weight:400">· day ${R.dayTot?`<span class="${cls(R.dayTot)}">${signed(R.dayTot)}</span>`:'—'}</span></td>
+  tf.innerHTML = `<tr class="total"><td colspan="10">Total listed holdings <span class="muted" style="font-weight:400">· day ${R.dayTot?`<span class="${cls(R.dayTot)}">${signed(R.dayTot)}</span>`:'—'}</span></td>
     <td class="n">${sgd(val)}</td><td class="n">${sgd(cost)}</td>
     <td class="n"><span class="${cls(pl)}">${signed(pl)}</span></td>
     <td class="n"><span class="${cls(pl)}">${cost?pct(pl/cost,1,true):'—'}</span></td><td class="n">${R.total?pct(val/R.total,1):'—'}</td><td></td></tr>`;
@@ -655,11 +707,12 @@ function renderAlloc(R){
   const tsum = CLASSES.reduce((s,c)=>s+num(state.targets[c]),0);
   $('#targetSum').innerHTML = `Targets sum to <strong class="${Math.abs(tsum-100)<0.01?'':'warnc'}">${tsum}%</strong>${Math.abs(tsum-100)<0.01?'':' — should be 100%'}.`;
   const eqTot = EQ_CLASSES.reduce((s,c)=>s+ct[c],0);
-  const satT = R.total ? (ct['Single Stock']||0)/R.total : 0, satE = eqTot ? (ct['Single Stock']||0)/eqTot : 0;
+  const stk = R.H.filter(x=>x.h.type==='Stock' && x.h.cls!=='Bonds').reduce((s,x)=>s+(x.c.value||0),0);
+  const satT = R.total ? stk/R.total : 0, satE = eqTot ? stk/eqTot : 0;
   $('#allocPanel').innerHTML = `<span class="eyebrow">Current vs target · total ${sgd(R.total)}</span>` + CLASSES.map(c=>{
     const w = R.total ? ct[c]/R.total : 0, tg = num(state.targets[c])/100, d = w - tg;
     return `<div class="alloc-row"><span>${c}</span><div class="alloc-track"><div class="alloc-fill" style="width:${Math.min(w*100,100)}%"></div><div class="alloc-tgt" style="left:calc(${Math.min(tg*100,100)}% - 1px)"></div></div><span class="num" style="text-align:right">${pct(w)} <span class="${Math.abs(d)>0.05?'warnc':'muted'}">(${pct(d,1,true)})</span></span></div>`;
-  }).join('') + `<p class="note">Equity is <strong>${pct(eqTot/R.total||0)}</strong> of net worth. Single stocks are ${pct(satT)} of net worth and ${pct(satE)} of equity${satE>0.2?', above a 20% cap':''}.</p>`;
+  }).join('') + `<p class="note">Equity is <strong>${pct(eqTot/R.total||0)}</strong> of net worth. Single stocks (US + SG) are ${pct(satT)} of net worth and ${pct(satE)} of equity${satE>0.2?', above a 20% cap':''}.</p>`;
 
   const byCcy = {SGD: R.tiers[0] + R.tiers[2] - R.srsEq - R.cpfisEq};
   R.H.forEach(x=>{ byCcy[x.c.ccy] = (byCcy[x.c.ccy]||0) + (x.c.value||0); });
@@ -745,17 +798,43 @@ function renderPlan(R){
     <p class="note">House targets come from the House purchase plan (${sgd(hc)} cash, ${sgd(ho)} OA, ${num(P.houseYear)}). ${reqMonthly>0 ? `To close the cash gap, add about <strong>${sgd(reqMonthly)}/month</strong> to your cash saving.` : 'On current saving you reach the cash target in time.'}</p>
     <p class="note">SRS: the ${now.getFullYear()} top-up must reach your SRS account by 31 Dec ${now.getFullYear()} to count for tax relief in YA${now.getFullYear()+1}.</p>`;
 
-  // DCA direction
-  const ct = classTotals(R);
-  const newMoney = num(P.dca)*12;
-  const futureTot = R.total + newMoney;   // total-portfolio basis; DCA goes to equity classes only
-  const need = EQ_CLASSES.map(c=>({c, cur:ct[c]||0, tg:num(state.targets[c])/100}))
-    .map(x=>({...x, gap: Math.max(0, x.tg*futureTot - x.cur)}));
-  const gapSum = need.reduce((s,x)=>s+x.gap,0);
-  $('#dcaTbl tbody').innerHTML = need.map(x=>{
-    const buy = gapSum ? x.gap/gapSum*newMoney : 0, w = R.total ? x.cur/R.total : 0;
-    return `<tr><td>${x.c}</td><td class="n">${pct(w)}</td><td class="n">${pct(x.tg)}</td><td class="n ${Math.abs(w-x.tg)>0.05?'warnc':''}">${pct(w-x.tg,1,true)}</td><td class="n">${sgd(buy)}</td><td class="n">${sgd(buy/12)}</td></tr>`;
-  }).join('') + `<tr class="total"><td colspan="4">Total new money (${sgd(num(P.dca))} × 12)</td><td class="n">${sgd(newMoney)}</td><td class="n">${sgd(num(P.dca))}</td></tr>`;
+  renderDrift(R);
+}
+
+function renderDrift(R){
+  const ct = classTotals(R), T = R.total || 0;
+  const row = (label, cur, tg, extra='') => {
+    const w = T ? cur/T : 0, hasT = tg!=null, d = hasT ? w - tg : null, gap = hasT ? tg*T - cur : null;
+    return `<tr${extra}><td>${label}</td><td class="n">${sgd(cur)}</td><td class="n">${pct(w)}</td>
+      <td class="n">${hasT?pct(tg):''}</td><td class="n ${hasT&&Math.abs(d)>0.05?'warnc':''}">${hasT?pct(d,1,true):''}</td>
+      <td class="n ${hasT?cls(gap):''}">${hasT?signed(gap):''}</td></tr>`;
+  };
+  const sub = cls_ => {   // ETF vs single-stock split within an equity class
+    const etf = R.H.filter(x=>x.h.cls===cls_ && x.h.type!=='Stock').reduce((s,x)=>s+(x.c.value||0),0);
+    const stk = R.H.filter(x=>x.h.cls===cls_ && x.h.type==='Stock').reduce((s,x)=>s+(x.c.value||0),0);
+    return {etf, stk};
+  };
+  const rows = []; let eqCur = 0, eqTg = 0;
+  EQ_CLASSES.forEach(c=>{
+    const tg = num(state.targets[c])/100; eqCur += ct[c]; eqTg += tg;
+    rows.push(row(c, ct[c], tg));
+    const sp = sub(c);
+    if (sp.stk > 0){
+      const names = R.H.filter(x=>x.h.cls===c && x.h.type==='Stock' && x.c.value).map(x=>esc(x.h.ticker.replace(/\.SI$|\.L$/,''))).join(', ');
+      rows.push(row(`<span class="muted" style="padding-left:16px">of which ETFs</span>`, sp.etf, null, ' class="muted"'));
+      rows.push(row(`<span class="muted" style="padding-left:16px">of which single stocks <span style="font-size:11px">(${names})</span></span>`, sp.stk, null, ' class="muted"'));
+    }
+  });
+  const sumRow = (label, cur, tg) => {
+    const w = T ? cur/T : 0, d = w - tg, gap = tg*T - cur;
+    return `<tr class="sub"><td>${label}</td><td class="n">${sgd(cur)}</td><td class="n">${pct(w)}</td><td class="n">${pct(tg)}</td><td class="n">${pct(d,1,true)}</td><td class="n ${cls(gap)}">${signed(gap)}</td></tr>`;
+  };
+  rows.push(sumRow('Equity subtotal', eqCur, eqTg));
+  let othCur = 0, othTg = 0;
+  ['Bonds','Cash','CPF'].forEach(c=>{ const tg = num(state.targets[c])/100; othCur += ct[c]; othTg += tg; rows.push(row(c, ct[c], tg)); });
+  rows.push(sumRow('Bonds, cash and CPF subtotal', othCur, othTg));
+  rows.push(`<tr class="total"><td>Total net worth</td><td class="n">${sgd(eqCur+othCur)}</td><td class="n">${pct(T?(eqCur+othCur)/T:0)}</td><td class="n">${pct(eqTg+othTg)}</td><td class="n"></td><td class="n"></td></tr>`);
+  $('#dcaTbl tbody').innerHTML = rows.join('');
 }
 
 // ---------- house ----------
@@ -765,17 +844,57 @@ function bsd(p){ let left=p, d=0; for (const [band,r] of BSD_TIERS){ const x=Mat
 const pmt = (L, ratePct, years) => { const r = ratePct/100/12, n = years*12; return r ? L*r/(1-Math.pow(1+r,-n)) : L/n; };
 const pvAnn = (A, ratePct, years) => { const r = ratePct/100/12, n = years*12; return r ? A*(1-Math.pow(1+r,-n))/r : A*n; };
 
+// OA contributions grow with salary from 2028 (2027 uses the monthly figure as entered)
+function oaMult(i){
+  const k = Math.floor((new Date().getMonth() + 1 + i) / 12);   // 0 = rest of this year, 1 = next year …
+  return Math.pow(1 + num(state.plan.oaGrowth)/100, Math.max(0, k-1));
+}
+function renderOA(R){
+  const C = state.cash, P = state.plan, H = state.house, now = new Date(), y0 = now.getFullYear();
+  const r = num(C.cpfOARate)/100/12;
+  const endY = Math.max(num(P.oaEndYear) || num(H.year) || y0+5, y0+1);
+  const houseY = num(H.year), houseM = Math.min(Math.max(num(H.month)||6,1),12);
+  const hx = houseCalc(R, houseY);
+  let you = num(C.cpfOA) + R.cpfisEq, ptn = num(H.coOA), i = 0;
+  const rows = []; const cum = {yc:0, yi:0, pc:0, pi:0};
+  const start = you + ptn;
+  for (let Y = y0; Y <= endY; Y++){
+    const months = Y===y0 ? 11 - now.getMonth() : 12;
+    const yo = you, po = ptn; let yc=0, yi=0, pc=0, pi=0;
+    for (let m=0; m<months; m++, i++){
+      const g = oaMult(i);
+      const a = you*r, b = ptn*r; yi += a; pi += b;
+      const ca = num(P.oaMonthly)*g, cb = num(H.coOAMonthly)*g; yc += ca; pc += cb;
+      you += a + ca; ptn += b + cb;
+    }
+    cum.yc+=yc; cum.yi+=yi; cum.pc+=pc; cum.pi+=pi;
+    const hl = Y===houseY;
+    rows.push(`<tr${hl?' class="hl"':''}><td>${Y===y0?`Dec ${Y}`:Y}${hl?' <span class="muted">· house</span>':''}</td>
+      <td class="n">${sgd(yo)}</td><td class="n">${sgd(yc)}</td><td class="n">${sgd(yi)}</td><td class="n"><strong>${sgd(you)}</strong></td>
+      <td class="n">${sgd(po)}</td><td class="n">${sgd(pc)}</td><td class="n">${sgd(pi)}</td><td class="n"><strong>${sgd(ptn)}</strong></td>
+      <td class="n"><strong>${sgd(you+ptn)}</strong></td><td class="n">${sgd(you+ptn-start)}</td></tr>`);
+  }
+  rows.push(`<tr class="total"><td>Total to ${endY}</td><td class="n">${sgd(num(C.cpfOA)+R.cpfisEq)}</td><td class="n">${sgd(cum.yc)}</td><td class="n">${sgd(cum.yi)}</td><td class="n">${sgd(you)}</td>
+    <td class="n">${sgd(num(H.coOA))}</td><td class="n">${sgd(cum.pc)}</td><td class="n">${sgd(cum.pi)}</td><td class="n">${sgd(ptn)}</td><td class="n">${sgd(you+ptn)}</td><td class="n">${sgd(you+ptn-start)}</td></tr>`);
+  $('#oaTbl tbody').innerHTML = rows.join('');
+  const mName = new Date(2000, houseM-1, 1).toLocaleString('en-SG',{month:'short'});
+  $('#oaNote').innerHTML = hx
+    ? `At the house purchase (${mName} ${houseY}) combined OA is about <strong>${sgd(hx.s.oa)}</strong>. The plan uses <strong>${sgd(hx.oaUse)}</strong> of it for the down payment${hx.oaStamp?' and stamp duty':''}, keeps ${sgd(num(H.oaBuffer))} as a buffer, and after purchase ${sgd(hx.oaMonthly)}/month of OA inflow goes toward the ${sgd(hx.pay)} instalment. Row values are year-end balances; the house row is year-end, the purchase itself is mid-year.`
+    : 'Set a future purchase date on the House plan tab to link this projection.';
+}
+
 // month-by-month balances after n months, using balances, 2027-plan flows and co-buyer inputs
 function sim(R, n){
   const P=state.plan, C=state.cash, H=state.house, mr = r=>num(r)/100/12;
   const share = Math.min(Math.max(num(P.mmfShare),0),100)/100, save=num(P.saveMonthly);
   let sav=num(C.savings), mmf=num(C.mmf), eq=R.liquidEq, oa=num(C.cpfOA)+R.cpfisEq, coOA=num(H.coOA), coCash=num(H.coCash);
   for (let i=0;i<n;i++){
+    const g = oaMult(i);
     sav = sav*(1+mr(C.savingsRate)) + save*(1-share);
     mmf = mmf*(1+mr(C.mmfRate)) + save*share;
     eq  = eq*(1+mr(P.eqReturn)) + num(P.dca);
-    oa  = oa*(1+mr(C.cpfOARate)) + num(P.oaMonthly);
-    coOA = coOA*(1+mr(C.cpfOARate)) + num(H.coOAMonthly);
+    oa  = oa*(1+mr(C.cpfOARate)) + num(P.oaMonthly)*g;
+    coOA = coOA*(1+mr(C.cpfOARate)) + num(H.coOAMonthly)*g;
     coCash = coCash*(1+mr(C.savingsRate)) + num(H.coCashMonthly);
   }
   return {cash: sav+mmf+coCash, eq, oa: oa+coOA};
@@ -852,7 +971,7 @@ function renderHouse(R){
   rows.push(`<tr><td>Funded by cash</td><td class="n">${sgd(x.cashSpend)}</td><td class="n"></td></tr>`);
   rows.push(`<tr><td>Plus emergency fund held back</td><td class="n">${sgd(x.ef)}</td><td class="n"></td></tr>`);
   rows.push(`<tr class="sub"><td>Cash needed</td><td class="n">${sgd(x.cashNeed)}</td><td class="n"></td></tr>`);
-  rows.push(`<tr><td>Cash available <span class="muted">(Tier 1 + co-buyer${H.useEquity==='1'?' + equities':''})</span></td><td class="n">${sgd(x.cashHave)}</td><td class="n"></td></tr>`);
+  rows.push(`<tr><td>Cash available <span class="muted">(Tier 1 + partner${H.useEquity==='1'?' + equities':''})</span></td><td class="n">${sgd(x.cashHave)}</td><td class="n"></td></tr>`);
   rows.push(`<tr class="total"><td>${x.gap>0?'Shortfall':'Surplus'}</td><td class="n ${x.gap>0?'neg':'pos'}">${sgd(Math.abs(x.gap))}</td><td class="n"></td></tr>`);
   $('#houseCostTbl tbody').innerHTML = rows.join('');
 
@@ -1034,7 +1153,7 @@ function fillInputs(){
 }
 function recompute(){
   const R = compute();
-  updateHoldingCells(R); renderSummary(R); renderAlloc(R); renderPlan(R); renderHouse(R); renderNW(R);
+  updateHoldingCells(R); renderSummary(R); renderAlloc(R); renderPlan(R); renderHouse(R); renderOA(R); renderNW(R);
   $('#sampleBanner').hidden = !state.sample;
 }
 
@@ -1061,7 +1180,7 @@ $('#holdTbl').addEventListener('click', e=>{
 $('#addRow').addEventListener('click', ()=>{
   const t = $('#newTicker').value.trim().toUpperCase(); if(!t) { $('#newTicker').focus(); return; }
   const id = Math.max(0, ...state.holdings.map(h=>h.id))+1;
-  state.holdings.push({id, ticker:t, platform:'', account:'Cash', cls:'Single Stock', units:'', cost:'', costFx:'', manual:''});
+  state.holdings.push({id, ticker:t, platform:'', account:'Cash', cls: /\.SI$/.test(t) ? 'SG Equity' : 'US Equity', type:'Stock', units:'', cost:'', costFx:'', manual:''});
   $('#newTicker').value=''; save(); renderHoldings(); recompute(); refresh();
 });
 $('#newTicker').addEventListener('keydown', e=>{ if(e.key==='Enter') $('#addRow').click(); });
@@ -1102,6 +1221,17 @@ $('#importFile').addEventListener('change', async e=>{
   } catch(err){ setStatus('err','Import failed: ' + err.message); }
   e.target.value='';
 });
+
+function showTab(){
+  const t = location.hash === '#house' ? 'house' : 'portfolio';
+  $('#tab-portfolio').hidden = t !== 'portfolio'; $('#tab-house').hidden = t !== 'house';
+  $('#tabBtnPortfolio').setAttribute('aria-selected', t === 'portfolio');
+  $('#tabBtnHouse').setAttribute('aria-selected', t === 'house');
+  window.scrollTo(0, 0);
+  if (t === 'portfolio' && nwChart) nwChart.resize();
+}
+window.addEventListener('hashchange', showTab);
+showTab();
 
 renderHoldings(); renderTargetsInputs(); fillInputs(); recompute(); refresh();
 })();
