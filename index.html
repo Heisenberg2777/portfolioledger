@@ -354,10 +354,16 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
       <div class="fields">
         <label>Target price (today's S$)<input data-k="house.price" type="number" step="10000"></label>
         <label>Price growth % p.a.<input data-k="house.growth" type="number" step="0.5"></label>
-        <label>Purchase year<input data-k="house.year" type="number" step="1"></label>
-        <label>Purchase month (1–12)<input data-k="house.month" type="number" step="1" min="1" max="12"></label>
-        <label>Property type<select data-k="house.type"><option value="private">Private condo / landed</option><option value="ec">Executive condo (new)</option><option value="hdb">HDB resale</option></select></label>
+        <label><span id="lblYear">Purchase year</span><input data-k="house.year" type="number" step="1"></label>
+        <label><span id="lblMonth">Purchase month (1–12)</span><input data-k="house.month" type="number" step="1" min="1" max="12"></label>
+        <label>Property type<select data-k="house.type"><option value="private">Private condo / landed</option><option value="ec">Executive condo (new)</option><option value="hdb">HDB resale</option><option value="bto">HDB BTO (new flat)</option></select></label>
         <label>Residency (main buyer)<select data-k="house.residency"><option value="SC">Singapore Citizen</option><option value="PR">Singapore PR</option><option value="FR">Foreigner</option></select></label>
+        <div id="btoFields" class="fields" hidden style="grid-column:1/-1">
+          <label>Wait: booking to key (years)<input data-k="house.btoWait" type="number" step="0.5" min="0"></label>
+          <label>Flat class<select data-k="house.btoClass"><option value="standard">Standard (5-yr MOP)</option><option value="plus">Plus (10-yr MOP)</option><option value="prime">Prime (10-yr MOP)</option></select></label>
+          <label>EHG override (S$)<input data-k="house.btoEhg" type="number" step="5000" placeholder="auto"></label>
+          <label>Booking to lease signing (months)<input data-k="house.btoSign" type="number" step="1" min="0"></label>
+        </div>
         <label>Homes already owned<input data-k="house.owned" type="number" step="1" min="0"></label>
         <label>Housing loans outstanding<input data-k="house.loansOut" type="number" step="1" min="0"></label>
       </div>
@@ -396,12 +402,13 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
   </div>
   <div class="card scroll">
     <table id="houseYearTbl">
-      <thead><tr><th>Buy in</th><th>Age</th><th class="n">Price</th><th class="n">Cash needed</th><th class="n">Cash available</th><th class="n">OA available</th><th class="n">Cash gap</th><th class="n">TDSR</th><th>Status</th></tr></thead>
+      <thead><tr><th id="thBuy">Buy in</th><th>Age</th><th class="n">Price</th><th class="n">Cash needed</th><th class="n">Cash available</th><th class="n">OA available</th><th class="n">Cash gap</th><th class="n" id="thTdsr">TDSR</th><th>Status</th></tr></thead>
       <tbody></tbody>
     </table>
   </div>
   <p class="note" id="houseNote"></p>
-  <p class="note">Rules used (as at Nov 2026): BSD 1–6% tiers from 15 Feb 2023; ABSD from 27 Apr 2023 (citizen 0/20/30%, PR 5/30/35%, foreigner 60%); bank LTV 75% for a first loan (55% if tenure over 30 years, 25 for HDB, or loan runs past age 65), minimum 5% cash (10% on the reduced LTV), 25% cash with an existing loan; HDB loan LTV 75%; TDSR 55%; MSR 30% for HDB and new ECs; stress-test rate 4% for private (3% HDB loans). For private property, CPF use beyond the Valuation Limit requires setting aside the Basic Retirement Sum. Rules change: check IRAS, MAS and CPF before committing.</p>
+  <p class="note" id="btoNote" hidden>BTO modelling: the year and month above are <strong>key collection</strong>. Booking is the wait period earlier and the price is fixed then (grown to that date). The Agreement for Lease is signed about 9 months after booking: 10% down payment with an HDB loan (20% with a bank loan, 5% of it cash), plus stamp duty and legal fees. At key collection you pay the rest of the 25% down payment after EHG, plus renovation. EHG (first-time families, household income up to S$9,000) is taken from the scale at income projected to booking and is applied to the down payment first, any excess reduces the loan. Household income ceiling for a BTO is S$16,000. Standard flats have a 5-year MOP, Plus and Prime 10 years, and Plus/Prime carry subsidy recovery on resale. The option fee is credited against the signing payment and ignored here. HDB issues a customised financial plan after booking: use it to confirm the stage amounts.</p>
+  <p class="note">Rules used (as at Nov 2026): BSD 1–6% tiers from 15 Feb 2023; ABSD from 27 Apr 2023 (citizen 0/20/30%, PR 5/30/35%, foreigner 60%); bank LTV 75% for a first loan (55% if tenure over 30 years, 25 for HDB, or loan runs past age 65), minimum 5% cash (10% on the reduced LTV), 25% cash with an existing loan; HDB loan LTV 75% at 2.6% (tenure up to 25 years and age 65, MSR 30% only, no TDSR); bank loan TDSR 55%; MSR 30% for HDB and new ECs; stress-test rate 4% for private (3% HDB loans). For private property, CPF use beyond the Valuation Limit requires setting aside the Basic Retirement Sum. Rules change: check IRAS, MAS and CPF before committing.</p>
 </section>
 
 </div>
@@ -446,7 +453,7 @@ const SAMPLE = {
   plan: {dca:1500, saveMonthly:1500, oaMonthly:1200, saMonthly:400, maMonthly:500, expenses:3000, mmfShare:50,
          eqReturn:7, oaGrowth:3, srsTopup:15300, efMonths:6, srsInvest:'1', houseCash:160000, houseOA:70000, houseYear:2031},
   targets: {'US Equity':37, 'Global Equity':18, 'EM Equity':5, 'SG Equity':3, 'Bonds':5, 'Cash':15, 'CPF':17},
-  house: {price:1000000, growth:2, year:2031, month:6, type:'private', residency:'SC', owned:0, loansOut:0,
+  house: {price:1000000, growth:2, year:2031, month:6, type:'private', btoWait:4, btoSign:9, btoClass:'standard', btoEhg:'', residency:'SC', owned:0, loansOut:0,
           lender:'bank', tenure:30, rate:2.8, stress:'', legal:5000, reno:60000, stampFrom:'cash', oaBuffer:20000, useEquity:'0',
           ageNow:30, income:9000, coIncome:0, incomeGrowth:3, debts:0, coOA:0, coOAMonthly:0, coCash:0, coCashMonthly:0},
   auto: false
@@ -901,52 +908,107 @@ function sim(R, n){
   return {cash: sav+mmf+coCash, eq, oa: oa+coOA};
 }
 
+const EHG_SCALE = [[1500,120000],[2000,110000],[2500,105000],[3000,95000],[3500,90000],[4000,80000],[4500,70000],[5000,65000],[5500,55000],[6000,50000],[6500,40000],[7000,30000],[7500,25000],[8000,20000],[8500,10000],[9000,5000]];
+const ehgFor = inc => { for (const [c,g] of EHG_SCALE) if (inc<=c) return g; return 0; };
 function houseCalc(R, Y){
   const H = state.house, P = state.plan, now = new Date();
   const months = 12*(Y-now.getFullYear()) + (Math.min(Math.max(num(H.month)||6,1),12)-1 - now.getMonth());
   if (months < 1) return null;
+  const isBTO = H.type==='bto';
+  const wait = isBTO ? (H.btoWait===undefined||H.btoWait===''?4:Math.max(0,num(H.btoWait))) : 0;
+  const signM = (H.btoSign===undefined||H.btoSign===''?9:Math.max(0,num(H.btoSign)));
+  const mBook = months - Math.round(wait*12);                 // months from now to booking (BTO)
+  const mSign = Math.min(months, Math.max(0, mBook) + signM); // months from now to lease signing
+  const tooSoon = isBTO && mBook < 0;
   const yrs = months/12;
-  const price = num(H.price)*Math.pow(1+num(H.growth)/100, yrs);
-  const isHDB = H.type==='hdb', hdbLoan = isHDB && H.lender==='hdb';
-  const maxTenure = isHDB ? 30 : 35;
-  const tenure = Math.min(Math.max(num(H.tenure),1), maxTenure);
+  const priceYrs = isBTO ? Math.max(0, mBook)/12 : yrs;      // BTO price is fixed at booking
+  const price = num(H.price)*Math.pow(1+num(H.growth)/100, priceYrs);
+  const isHDB = H.type==='hdb' || isBTO, hdbLoan = isHDB && H.lender==='hdb';
   const age = num(H.ageNow) + Math.round(yrs);
-  const longT = tenure > (isHDB?25:30) || age+tenure > 65;
+  const maxTenure = hdbLoan ? Math.max(1, Math.min(25, 65-age)) : isHDB ? 30 : 35;
+  const tenure = Math.min(Math.max(num(H.tenure),1), maxTenure);
+  const longT = !hdbLoan && (tenure > (isHDB?25:30) || age+tenure > 65);
   const lo = Math.min(Math.max(Math.round(num(H.loansOut)),0),2);
   const table = [[.75,.05,.55,.10],[.45,.25,.25,.25],[.35,.25,.15,.25]][lo];
   let ltv = longT ? table[2] : table[0], minCash = longT ? table[3] : table[1];
   if (hdbLoan){ ltv = .75; minCash = 0; }
-  const loan = price*ltv, dp = price-loan, cashMin = price*minCash;
+  const ltvLoan = price*ltv, dp = price-ltvLoan, cashMin = price*minCash;
   const stampB = bsd(price);
   const stampA = price*(ABSD[H.residency]||ABSD.SC)[Math.min(Math.max(Math.round(num(H.owned)),0),2)];
   const stamp = stampB + stampA, fees = num(H.legal), reno = num(H.reno);
-
-  const s = sim(R, months);
-  const oaFree = Math.max(0, s.oa - num(H.oaBuffer));
-  const oaDP = Math.min(dp-cashMin, oaFree);
-  const oaStamp = H.stampFrom==='cpf' ? Math.min(stamp, oaFree-oaDP) : 0;
-  const oaUse = oaDP + oaStamp;
-  const cashDP = dp - oaDP;
-  const cashSpend = cashDP + (stamp-oaStamp) + fees + reno;
   const ef = num(P.expenses)*num(P.efMonths);
-  const cashNeed = cashSpend + ef;
-  const cashHave = s.cash + (H.useEquity==='1' ? s.eq : 0);
-  const gap = cashNeed - cashHave;
-  const reqMonthly = gap>0 ? gap/months : 0;
+  const useEq = H.useEquity==='1';
 
-  const inc = (num(H.income)+num(H.coIncome))*Math.pow(1+num(H.incomeGrowth)/100, yrs);
+  const incBase = num(H.income)+num(H.coIncome), g = 1+num(H.incomeGrowth)/100;
+  const inc = incBase*Math.pow(g, yrs);
+  const incBook = incBase*Math.pow(g, Math.max(0,mBook)/12);
+  let ehg = 0, ehgAuto = 0, btoFlags = [];
+  if (isBTO){
+    const firstTimer = num(H.owned)===0 && H.residency==='SC';
+    ehgAuto = firstTimer && incBook<=9000 ? ehgFor(incBook) : 0;
+    ehg = (H.btoEhg===undefined||H.btoEhg==='') ? ehgAuto : Math.max(0,num(H.btoEhg));
+    if (incBook>16000) btoFlags.push('Household income at booking is above the S$16,000 BTO ceiling.');
+    else if (incBook>9000) btoFlags.push('Household income at booking is above S$9,000, so no EHG.');
+    if (H.residency==='FR') btoFlags.push('Foreigners cannot buy a BTO flat.');
+    else if (num(H.owned)>0) btoFlags.push('Owning a home makes this not a first-timer purchase, and most BTO applications are restricted.');
+    if (tooSoon) btoFlags.push('Booking would fall in the past: this key date is too soon for the wait entered.');
+  }
+
+  let s, oaUse, oaStamp, oaDP, cashDP, cashSpend, cashNeed, cashHave, gap, loan, s1=null, cash1=0, cash2=0, ehgDP=0, dp1=0, dp2=0, oaUse1=0, oaUse2=0;
+  if (!isBTO){
+    s = sim(R, months);
+    const oaFree = Math.max(0, s.oa - num(H.oaBuffer));
+    oaDP = Math.min(dp-cashMin, oaFree);
+    oaStamp = H.stampFrom==='cpf' ? Math.min(stamp, oaFree-oaDP) : 0;
+    oaUse = oaDP + oaStamp;
+    cashDP = dp - oaDP;
+    cashSpend = cashDP + (stamp-oaStamp) + fees + reno;
+    cashNeed = cashSpend + ef;
+    cashHave = s.cash + (useEq ? s.eq : 0);
+    gap = cashNeed - cashHave; loan = ltvLoan;
+  } else {
+    // stage 1: Agreement for Lease
+    dp1 = price*(hdbLoan ? .10 : .20);
+    const cashMin1 = hdbLoan ? 0 : price*.05;
+    s1 = sim(R, mSign);
+    const free1 = Math.max(0, s1.oa - num(H.oaBuffer));
+    const oaDP1 = Math.min(dp1-cashMin1, free1);
+    const oaSt1 = H.stampFrom==='cpf' ? Math.min(stamp, free1-oaDP1) : 0;
+    cash1 = (dp1-oaDP1) + (stamp-oaSt1) + fees;
+    oaUse1 = oaDP1 + oaSt1;
+    // stage 2: key collection
+    s = sim(R, months);
+    ehgDP = Math.min(ehg, dp-dp1);
+    dp2 = Math.max(0, dp-dp1-ehgDP);
+    const free2 = Math.max(0, s.oa - num(H.oaBuffer) - oaUse1);
+    const oaDP2 = Math.min(dp2, free2);
+    cash2 = (dp2-oaDP2) + reno; oaUse2 = oaDP2;
+    loan = Math.max(0, ltvLoan - (ehg-ehgDP));
+    oaDP = oaDP1+oaDP2; oaStamp = oaSt1; oaUse = oaUse1+oaUse2;
+    cashDP = (dp1-oaDP1)+(dp2-oaDP2);
+    cashSpend = cash1 + cash2;
+    const have1 = s1.cash + (useEq ? s1.eq : 0), have2 = s.cash + (useEq ? s.eq : 0);
+    const gap1 = cash1 + ef - have1, gap2 = cash1 + cash2 + ef - have2;
+    if (gap1 > gap2){ gap = gap1; cashNeed = cash1 + ef; cashHave = have1; } else { gap = gap2; cashNeed = cash1 + cash2 + ef; cashHave = have2; }
+  }
+  const oaFree = Math.max(0, s.oa - num(H.oaBuffer));
+  const reqMonthly = gap>0 ? gap/Math.max(1, isBTO && gap>0 ? months : months) : 0;
+
   const stressR = num(H.stress)>0 ? num(H.stress) : (hdbLoan ? 3 : Math.max(4, num(H.rate)));
   const pay = pmt(loan, num(H.rate), tenure), payStress = pmt(loan, stressR, tenure);
   const tdsr = inc ? (payStress + num(H.debts))/inc : Infinity;
   const msrApplies = isHDB || H.type==='ec';
   const msr = inc ? payStress/inc : Infinity;
-  let allow = 0.55*inc - num(H.debts); if (msrApplies) allow = Math.min(allow, 0.30*inc);
+  let allow = hdbLoan ? 0.30*inc : 0.55*inc - num(H.debts);
+  if (msrApplies && !hdbLoan) allow = Math.min(allow, 0.30*inc);
   const maxLoan = Math.max(0, pvAnn(allow, stressR, tenure));
   const oaMonthly = num(P.oaMonthly) + num(H.coOAMonthly);
-  const ok = gap<=0 && tdsr<=0.55 && (!msrApplies || msr<=0.30) && loan<=maxLoan+1;
+  const incOK = !isBTO || (incBook<=16000 && H.residency!=='FR' && !tooSoon);
+  const ok = gap<=0 && (hdbLoan || tdsr<=0.55) && (!msrApplies || msr<=0.30) && loan<=maxLoan+1 && incOK;
   return {Y, months, age, price, ltv, minCash, longT, loan, dp, cashMin, stampB, stampA, stamp, fees, reno, s, oaFree, oaDP, oaStamp, oaUse,
     cashDP, cashSpend, ef, cashNeed, cashHave, gap, reqMonthly, inc, stressR, pay, payStress, tdsr, msr, msrApplies, maxLoan,
-    maxPrice: maxLoan/ltv, tenure, oaMonthly, topUp: Math.max(0, pay - oaMonthly), ok};
+    maxPrice: maxLoan/ltv, tenure, oaMonthly, topUp: Math.max(0, pay - oaMonthly), ok, hdbLoan,
+    isBTO, wait, mBook, mSign, tooSoon, ehg, ehgAuto, ehgDP, dp1, dp2, cash1, cash2, oaUse1, oaUse2, s1, incBook, btoFlags};
 }
 
 function renderHouse(R){
@@ -954,11 +1016,40 @@ function renderHouse(R){
   const x = houseCalc(R, Y);
   const mName = new Date(2000, Math.min(Math.max(num(H.month)||6,1),12)-1, 1).toLocaleString('en-SG',{month:'short'});
   if (!x){ $('#houseSub').textContent = 'Set a purchase date in the future'; ['#houseCostTbl','#houseLoanTbl','#houseYearTbl'].forEach(s=>$(s+' tbody').innerHTML=''); return; }
-  $('#houseSub').textContent = `Buy in ${mName} ${Y} · ${x.months} months away · price grown to ${sgd(x.price)}`;
+  const bto = x.isBTO;
+  $('#btoFields').hidden = !bto; $('#btoNote').hidden = !bto;
+  $('#lblYear').textContent = bto ? 'Key collection year' : 'Purchase year';
+  $('#lblMonth').textContent = bto ? 'Key collection month (1–12)' : 'Purchase month (1–12)';
+  $('#thBuy').textContent = bto ? 'Key in' : 'Buy in';
+  $('#thTdsr').textContent = x.hdbLoan ? 'MSR' : 'TDSR';
+  const dt = m => { const d = new Date(); d.setMonth(d.getMonth()+m); return d.toLocaleString('en-SG',{month:'short',year:'numeric'}); };
+  $('#houseSub').textContent = bto
+    ? `BTO: book ${dt(x.mBook)} · sign lease ${dt(x.mSign)} · key ${mName} ${Y} · price fixed at ${sgd(x.price)}`
+    : `Buy in ${mName} ${Y} · ${x.months} months away · price grown to ${sgd(x.price)}`;
 
   // upfront costs with running totals
   let run = 0; const line = (label, v, extra='') => { run += v; return `<tr${extra}><td>${label}</td><td class="n">${sgd(v)}</td><td class="n">${sgd(run)}</td></tr>`; };
   const rows = [];
+  if (bto){
+    rows.push(`<tr><td>Flat price (fixed at booking, ${dt(x.mBook)})</td><td class="n">${sgd(x.price)}</td><td class="n muted">—</td></tr>`);
+    rows.push(`<tr><td class="muted">Loan at 75% LTV${x.ehg-x.ehgDP>0?`, less EHG excess ${sgd(x.ehg-x.ehgDP)}`:''}</td><td class="n muted">−${sgd(x.loan)}</td><td class="n muted">—</td></tr>`);
+    rows.push(`<tr class="sub"><td colspan="3">Stage 1: sign Agreement for Lease (${dt(x.mSign)})</td></tr>`);
+    rows.push(line(`Down payment ${x.hdbLoan?'10%':'20%'}`, x.dp1));
+    rows.push(line("Buyer's stamp duty", x.stampB));
+    if (x.stampA) rows.push(line("Additional buyer's stamp duty", x.stampA));
+    rows.push(line('Legal, valuation, misc', x.fees));
+    rows.push(`<tr class="sub"><td colspan="3">Stage 2: key collection (${mName} ${Y})</td></tr>`);
+    rows.push(line(`Down payment balance (to 25%)`, x.dp - x.dp1));
+    if (x.ehgDP) rows.push(line(`Less EHG${H.btoEhg===''||H.btoEhg===undefined?' (scale)':' (override)'}`, -x.ehgDP));
+    rows.push(line('Renovation + furnishing', x.reno));
+    rows.push(`<tr class="sub"><td>Total upfront</td><td class="n">${sgd(run)}</td><td class="n"></td></tr>`);
+    rows.push(`<tr><td>Funded by CPF OA <span class="muted">(keep ${sgd(num(H.oaBuffer))})</span></td><td class="n">${sgd(x.oaUse)}</td><td class="n"></td></tr>`);
+    rows.push(`<tr><td>Funded by cash: signing / key</td><td class="n">${sgd(x.cash1)} / ${sgd(x.cash2)}</td><td class="n"></td></tr>`);
+    rows.push(`<tr><td>Plus emergency fund held back</td><td class="n">${sgd(x.ef)}</td><td class="n"></td></tr>`);
+    rows.push(`<tr class="sub"><td>Cash needed (tighter stage)</td><td class="n">${sgd(x.cashNeed)}</td><td class="n"></td></tr>`);
+    rows.push(`<tr><td>Cash available at that stage</td><td class="n">${sgd(x.cashHave)}</td><td class="n"></td></tr>`);
+    rows.push(`<tr class="total"><td>${x.gap>0?'Shortfall':'Surplus'}</td><td class="n ${x.gap>0?'neg':'pos'}">${sgd(Math.abs(x.gap))}</td><td class="n"></td></tr>`);
+  } else {
   rows.push(`<tr><td>Purchase price (${mName} ${Y})</td><td class="n">${sgd(x.price)}</td><td class="n muted">—</td></tr>`);
   rows.push(`<tr><td class="muted">Less loan at ${pct(x.ltv,0)} LTV${x.longT?' (reduced: long tenure / age)':''}</td><td class="n muted">−${sgd(x.loan).replace('−','')}</td><td class="n muted">—</td></tr>`);
   rows.push(line(`Down payment: minimum cash ${pct(x.minCash,0)}`, x.cashMin));
@@ -974,6 +1065,7 @@ function renderHouse(R){
   rows.push(`<tr class="sub"><td>Cash needed</td><td class="n">${sgd(x.cashNeed)}</td><td class="n"></td></tr>`);
   rows.push(`<tr><td>Cash available <span class="muted">(Tier 1 + partner${H.useEquity==='1'?' + equities':''})</span></td><td class="n">${sgd(x.cashHave)}</td><td class="n"></td></tr>`);
   rows.push(`<tr class="total"><td>${x.gap>0?'Shortfall':'Surplus'}</td><td class="n ${x.gap>0?'neg':'pos'}">${sgd(Math.abs(x.gap))}</td><td class="n"></td></tr>`);
+  }
   $('#houseCostTbl tbody').innerHTML = rows.join('');
 
   const chk = (v, lim) => `<span class="pill ${v<=lim?'ok':'bad'}">${pct(v)} / ${pct(lim,0)}</span>`;
@@ -983,8 +1075,9 @@ function renderHouse(R){
     [`Monthly instalment at ${plain(num(H.rate),2)}%`, sgd(x.pay)],
     [`Stress-test instalment at ${plain(x.stressR,2)}%`, sgd(x.payStress)],
     ['Household gross income / mo at purchase', sgd(x.inc)],
-    ['TDSR (all debts)', chk(x.tdsr, .55)],
+    ...(x.hdbLoan ? [] : [['TDSR (all debts)', chk(x.tdsr, .55)]]),
     ...(x.msrApplies ? [['MSR (HDB / EC)', chk(x.msr, .30)]] : []),
+    ...(bto ? [['EHG (auto from income at booking)', sgd(x.ehgAuto)], ['Household income at booking / mo', sgd(x.incBook)]] : []),
     ['Max loan allowed on income', sgd(x.maxLoan)],
     [`Max price at ${pct(x.ltv,0)} LTV`, `<strong>${sgd(x.maxPrice)}</strong>`],
     ['OA inflow / mo (both buyers)', sgd(x.oaMonthly)],
@@ -999,13 +1092,15 @@ function renderHouse(R){
     const r = houseCalc(R, y); if (!r) continue;
     if (r.ok && first===null) first = y;
     const status = r.ok ? '<span class="pill ok">Ready</span>'
+      : r.tooSoon ? '<span class="pill bad">Too soon</span>'
       : r.gap>0 ? `<span class="pill bad">Short ${sgd(r.gap)}</span>`
-      : '<span class="pill warn">Loan limit</span>';
-    yr.push(`<tr${y===Y?' class="hl"':''}><td>${mName} ${y}${y===Y?' <span class="muted">· target</span>':''}</td><td class="num">${r.age}</td><td class="n">${sgd(r.price)}</td><td class="n">${sgd(r.cashNeed)}</td><td class="n">${sgd(r.cashHave)}</td><td class="n">${sgd(r.s.oa)}</td><td class="n ${r.gap>0?'neg':'pos'}">${r.gap>0?'−'+sgd(r.gap):'+'+sgd(-r.gap)}</td><td class="n ${r.tdsr>0.55?'neg':''}">${pct(r.tdsr)}</td><td>${status}</td></tr>`);
+      : r.tooSoon ? '<span class="pill bad">Too soon</span>' : '<span class="pill warn">Check</span>';
+    yr.push(`<tr${y===Y?' class="hl"':''}><td>${mName} ${y}${y===Y?' <span class="muted">· target</span>':''}</td><td class="num">${r.age}</td><td class="n">${sgd(r.price)}</td><td class="n">${sgd(r.cashNeed)}</td><td class="n">${sgd(r.cashHave)}</td><td class="n">${sgd(r.s.oa)}</td><td class="n ${r.gap>0?'neg':'pos'}">${r.gap>0?'−'+sgd(r.gap):'+'+sgd(-r.gap)}</td><td class="n ${(r.hdbLoan?r.msr>0.30:r.tdsr>0.55)?'neg':''}">${pct(r.hdbLoan?r.msr:r.tdsr)}</td><td>${status}</td></tr>`);
   }
   $('#houseYearTbl tbody').innerHTML = yr.join('');
   const parts = [];
-  parts.push(first ? `Earliest year everything clears (cash, TDSR${x.msrApplies?', MSR':''}): <strong>${first}</strong>.` : 'No year in this window clears all checks on current inputs.');
+  parts.push(first ? `Earliest ${bto?'key-collection ':''}year everything clears (cash, ${x.hdbLoan?'':'TDSR, '}${x.msrApplies?'MSR, ':''}eligibility): <strong>${first}</strong>.` : 'No year in this window clears all checks on current inputs.');
+  if (bto) x.btoFlags.forEach(t=>parts.push(t));
   if (x.gap>0) parts.push(`For ${Y}, add about <strong>${sgd(x.reqMonthly)}/month</strong> of cash saving (before interest), lower the price, or allow equities.`);
   if (x.loan > x.maxLoan+1) parts.push(`The loan exceeds the income limit by ${sgd(x.loan-x.maxLoan)}: raise income (co-buyer), shorten debts, or lower the price.`);
   const firstLong = yr.length ? (()=>{ for (let y=nowY; y<=Math.max(Y+3,nowY+6); y++){ const r=houseCalc(R,y); if (r && r.longT) return r; } return null; })() : null;
@@ -1163,6 +1258,11 @@ function recompute(){
 
 document.addEventListener('input', e=>{
   const el = e.target;
+  if (el.dataset.k==='house.type' && el.value==='bto' && !state.house.btoInit){
+    state.house.type = 'bto';
+    Object.assign(state.house, {btoInit:1, lender:'hdb', rate:2.6, tenure:25, price:500000, legal:500, reno:40000, btoWait:4, btoSign:9});
+    fillInputs();
+  }
   if (el.dataset.k){ set(el.dataset.k, el.type==='number' ? (el.value===''?'':num(el.value)) : el.value); save(); if (pricedOK) snapshot(compute()); recompute(); return; }
   const tr = el.closest('#holdTbl tbody tr');
   if (tr && el.dataset.f){
