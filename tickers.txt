@@ -4,7 +4,8 @@ CSPX.L
 VWRA.L
 EIMI.L
 D05.SI
-GOOG
+GOOGL
+NVDA
 # FX rates to SGD (keep these)
 USDSGD=X
 GBPSGD=X

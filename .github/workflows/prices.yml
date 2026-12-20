@@ -36,10 +36,14 @@ jobs:
                   req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
                   try:
                       with urllib.request.urlopen(req, timeout=15) as r:
-                          meta = json.load(r)["chart"]["result"][0]["meta"]
+                          res = json.load(r)["chart"]["result"][0]
+                      meta = res["meta"]
+                      # previous trading day's close = second-last daily bar (last bar is today / latest session)
+                      closes = [c for c in (res.get("indicators", {}).get("quote", [{}])[0].get("close") or []) if c is not None]
+                      prev = closes[-2] if len(closes) >= 2 else (meta.get("previousClose") or meta.get("chartPreviousClose"))
                       quotes[s] = {
                           "price": meta["regularMarketPrice"],
-                          "prev": meta.get("chartPreviousClose") or meta.get("previousClose"),
+                          "prev": prev,
                           "ccy": meta.get("currency"),
                           "time": (meta.get("regularMarketTime") or 0) * 1000,
                       }
