@@ -201,6 +201,33 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
   </div>
 </section>
 
+<!-- VALUE-TRACKED -->
+<section>
+  <div class="sec-head">
+    <h2>Value-tracked holdings</h2>
+    <span class="muted" style="font-size:12px">For platforms that show only net deposits and current value (e.g. StashAway).</span>
+  </div>
+  <div class="card scroll">
+    <table id="valTbl">
+      <thead><tr><th>Platform</th><th>Account</th><th>Maps to ticker</th><th>Class</th><th class="n">Net deposits S$</th><th class="n">Current value S$</th><th class="n">≈ Units</th><th class="n">P/L SGD</th><th class="n">P/L %</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <div class="controls"><button id="addVal">Add value-tracked holding</button>
+    <span class="note">The value counts toward the ticker you map it to: it is priced, classed and sorted into liquidity tiers like any listed holding (SRS goes to Tier 3). Day change follows the mapped ticker. Update deposits and value from the platform whenever you check. StashAway holds its own portfolio, so mapping it to VWRA.L is an approximation.</span></div>
+</section>
+
+<!-- CONSOLIDATED -->
+<section>
+  <div class="sec-head"><h2>Consolidated by fund</h2><span class="muted" style="font-size:12px">All platforms and accounts rolled up by ticker.</span></div>
+  <div class="card scroll">
+    <table id="consolTbl">
+      <thead><tr><th>Fund / source</th><th>Account</th><th class="n">Units</th><th class="n">Value SGD</th><th class="n">Cost SGD</th><th class="n">P/L SGD</th><th class="n">P/L %</th><th class="n">Wt of NW</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</section>
+
 <!-- BALANCES -->
 <section>
   <div class="sec-head"><h2>Cash, SRS and CPF balances</h2><span class="muted" style="font-size:12px">All SGD. Rates are annual %.</span></div>
@@ -574,7 +601,7 @@ async function refresh(){
   if (!missing.length) setStatus('ok', `Live · ${src} · ${fxs}`);
   else if (ok>0) setStatus('err', `${ok} of ${tickers.length} loaded · ${src}. No price for ${missing.join(', ')}${srv?' (add to tickers.txt)':''}.`);
   else setStatus('err', srv ? 'prices.json has none of your tickers. Add them to tickers.txt and run the workflow.' : 'Price source unreachable. Check the relay URL at the bottom of the page.');
-  pricedOK = state.holdings.every(h=>!num(h.units) || isFinite(prices[h.ticker.trim()]?.price));
+  pricedOK = state.holdings.every(h=>!(num(h.units) || (h.byValue && num(h.value))) || isFinite(prices[h.ticker.trim()]?.price));
   if (pricedOK) snapshot(compute());   // record today's actual net worth
   recompute();
   loadHistory();
@@ -588,14 +615,19 @@ function holdingCalc(h){
   const ccy = p.ccy || (h.ticker.toUpperCase().endsWith('.SI') ? 'SGD' : 'USD');
   const rate = ccy==='SGD' ? 1 : (fx[ccy] || null);
   const price = manual ?? (isFinite(p.price) ? p.price : null);
-  const units = num(h.units), cost = num(h.cost);
-  const value = (price!=null && rate) ? units*price*rate : null;
-  const costSgd = rate ? units*cost*rate : null;   // today's FX: P/L excludes FX gain/loss
+  let units = num(h.units), cost = num(h.cost), value, costSgd;
+  if (h.byValue){            // platform gives only deposits and current value (e.g. StashAway)
+    value = num(h.value); costSgd = num(h.deposit);
+    units = (price!=null && rate) ? value/(price*rate) : 0;   // equivalent units at today's price
+  } else {
+    value = (price!=null && rate) ? units*price*rate : null;
+    costSgd = rate ? units*cost*rate : null;   // today's FX: P/L excludes FX gain/loss
+  }
   const pl = (value!=null && costSgd!=null) ? value - costSgd : null;
   const day = (!manual && isFinite(p.prev) && p.prev && isFinite(p.price)) ? (p.price-p.prev)/p.prev : null;
   const dayAbs = (day!=null && value!=null) ? value - value/(1+day) : 0;
   const src = manual ? 'man' : (isFinite(p.price) ? (p.err ? 'stale' : 'live') : (p.err ? 'err' : 'none'));
-  return {ccy, rate, price, value, costSgd, pl, day, dayAbs, src};
+  return {ccy, rate, price, value, costSgd, pl, day, dayAbs, src, units};
 }
 
 function compute(){
@@ -625,7 +657,7 @@ function compute(){
 // ---------- render: holdings ----------
 function renderHoldings(){
   const tb = $('#holdTbl tbody'); tb.innerHTML = '';
-  state.holdings.forEach(h=>{
+  state.holdings.filter(h=>!h.byValue).forEach(h=>{
     const tr = document.createElement('tr'); tr.dataset.id = h.id;
     tr.innerHTML = `
       <td class="in"><input class="w-t tick" data-f="ticker" value="${esc(h.ticker)}" aria-label="Ticker"></td>
@@ -649,7 +681,7 @@ function renderHoldings(){
 }
 function updateHoldingCells(R){
   const rows = $('#holdTbl tbody').children;
-  R.H.forEach((x,i)=>{
+  R.H.filter(x=>!x.h.byValue).forEach((x,i)=>{
     const tr = rows[i]; if(!tr) return; const c = x.c;
     const o = k => tr.querySelector(`[data-o="${k}"]`);
     const badge = {live:'<span class="badge b-live">live</span>', man:'<span class="badge b-man">manual</span>', stale:'<span class="badge b-err">stale</span>', err:'<span class="badge b-err">no data</span>', none:''}[c.src];
@@ -664,10 +696,54 @@ function updateHoldingCells(R){
   });
   const tf = $('#holdTbl tfoot');
   const val = R.allEq, cost = R.costTot, pl = R.plTot;
-  tf.innerHTML = `<tr class="total"><td colspan="10">Total listed holdings <span class="muted" style="font-weight:400">· day ${R.dayTot?`<span class="${cls(R.dayTot)}">${signed(R.dayTot)}</span>`:'—'}</span></td>
+  tf.innerHTML = `<tr class="total"><td colspan="10">Total holdings incl. value-tracked <span class="muted" style="font-weight:400">· day ${R.dayTot?`<span class="${cls(R.dayTot)}">${signed(R.dayTot)}</span>`:'—'}</span></td>
     <td class="n">${sgd(val)}</td><td class="n">${sgd(cost)}</td>
     <td class="n"><span class="${cls(pl)}">${signed(pl)}</span></td>
     <td class="n"><span class="${cls(pl)}">${cost?pct(pl/cost,1,true):'—'}</span></td><td class="n">${R.total?pct(val/R.total,1):'—'}</td><td></td></tr>`;
+}
+
+// ---------- value-tracked holdings + consolidation ----------
+function renderValTbl(){
+  const tb = $('#valTbl tbody'); tb.innerHTML = '';
+  state.holdings.filter(h=>h.byValue).forEach(h=>{
+    const tr = document.createElement('tr'); tr.dataset.id = h.id;
+    tr.innerHTML = `
+      <td class="in"><input class="txt" data-f="platform" value="${esc(h.platform)}" style="width:100px" aria-label="Platform"></td>
+      <td class="in"><select data-f="account" aria-label="Account">${ACCOUNTS.map(a=>`<option${a===h.account?' selected':''}>${a}</option>`).join('')}</select></td>
+      <td class="in"><input class="w-t tick" data-f="ticker" value="${esc(h.ticker)}" aria-label="Mapped to ticker"></td>
+      <td class="in"><select data-f="cls" aria-label="Class">${HOLD_CLASSES.map(a=>`<option${a===h.cls?' selected':''}>${a}</option>`).join('')}</select></td>
+      <td class="in"><input type="number" step="any" data-f="deposit" value="${esc(h.deposit)}" aria-label="Net deposits SGD"></td>
+      <td class="in"><input type="number" step="any" data-f="value" value="${esc(h.value)}" aria-label="Current value SGD"></td>
+      <td class="n" data-o="eq">—</td><td class="n" data-o="pl">—</td><td class="n" data-o="plp">—</td>
+      <td><button class="rm" title="Remove" aria-label="Remove">×</button></td>`;
+    tb.appendChild(tr);
+  });
+  if (!tb.children.length) tb.innerHTML = '<tr><td colspan="10" class="muted">None yet. Add one for any platform that shows only deposits and current value.</td></tr>';
+}
+function updateValCells(R){
+  const rows = [...$('#valTbl tbody').querySelectorAll('tr[data-id]')];
+  R.H.filter(x=>x.h.byValue).forEach((x,i)=>{
+    const tr = rows[i]; if(!tr) return; const c = x.c, o = k => tr.querySelector(`[data-o="${k}"]`);
+    o('eq').textContent = c.units ? plain(c.units,2) : '—';
+    o('pl').innerHTML = `<span class="${cls(c.pl)}">${signed(c.pl)}</span>`;
+    o('plp').innerHTML = c.costSgd ? `<span class="${cls(c.pl)}">${pct(c.pl/c.costSgd,1,true)}</span>` : '—';
+  });
+}
+function renderConsol(R){
+  const groups = new Map();
+  R.H.forEach(x=>{ const k = x.h.ticker.trim().toUpperCase(); if(!k) return; if(!groups.has(k)) groups.set(k,[]); groups.get(k).push(x); });
+  const rows = [];
+  [...groups.entries()].sort((a,b)=>b[1].reduce((s,x)=>s+(x.c.value||0),0)-a[1].reduce((s,x)=>s+(x.c.value||0),0)).forEach(([k,xs])=>{
+    const val = xs.reduce((s,x)=>s+(x.c.value||0),0), cost = xs.reduce((s,x)=>s+(x.c.costSgd||0),0), un = xs.reduce((s,x)=>s+(x.c.units||0),0);
+    if (!val && !cost) return;
+    const pl = val-cost, ccy = xs[0].c.ccy;
+    rows.push(`<tr class="sub"><td>${esc(k)} <span class="muted" style="font-weight:400">· ${xs.length} source${xs.length>1?'s':''}</span></td><td></td><td class="n">${plain(un,2)}</td><td class="n">${sgd(val)}</td><td class="n">${sgd(cost)}</td><td class="n"><span class="${cls(pl)}">${signed(pl)}</span></td><td class="n"><span class="${cls(pl)}">${cost?pct(pl/cost,1,true):'—'}</span></td><td class="n">${R.total?pct(val/R.total,1):'—'}</td></tr>`);
+    if (xs.length>1) xs.forEach(x=>{
+      const c = x.c, w = val ? (c.value||0)/val : 0;
+      rows.push(`<tr><td class="muted" style="padding-left:22px">${esc(x.h.platform||'—')}${x.h.byValue?' <span class="badge b-man">by value</span>':''}</td><td class="muted">${esc(x.h.account)}</td><td class="n">${x.h.byValue?'≈ ':''}${plain(c.units||0,2)}</td><td class="n">${sgd(c.value||0)}</td><td class="n">${sgd(c.costSgd||0)}</td><td class="n"><span class="${cls(c.pl)}">${c.pl!=null?signed(c.pl):'—'}</span></td><td class="n"><span class="${cls(c.pl)}">${c.costSgd?pct(c.pl/c.costSgd,1,true):'—'}</span></td><td class="n muted">${pct(w,0)} of fund</td></tr>`);
+    });
+  });
+  $('#consolTbl tbody').innerHTML = rows.join('') || '<tr><td colspan="8" class="muted">No holdings yet.</td></tr>';
 }
 
 // ---------- render: summary + liquidity ----------
@@ -1159,7 +1235,7 @@ function reconstruct(d, R, now, base){
   // today's units and today's non-equity balances, priced at closes on date d
   let eq = 0, bonds = now.bonds - R.H.filter(x=>x.h.cls==='Bonds').reduce((s,x)=>s+(x.c.value||0),0);
   for (const x of R.H){
-    const units = num(x.h.units); if (!units) continue;
+    const units = x.c.units; if (!units) continue;
     const px = closeOn(x.h.ticker.trim(), d) ?? x.c.price; if (px == null) continue;
     const fxd = x.c.ccy==='SGD' ? 1 : (closeOn(x.c.ccy+'SGD=X', d) ?? x.c.rate); if (!fxd) continue;
     const v = units*px*fxd; if (x.h.cls==='Bonds') bonds += v; else eq += v;
@@ -1252,7 +1328,7 @@ function fillInputs(){
 }
 function recompute(){
   const R = compute();
-  updateHoldingCells(R); renderSummary(R); renderAlloc(R); renderPlan(R); renderHouse(R); renderOA(R); renderNW(R);
+  updateHoldingCells(R); updateValCells(R); renderConsol(R); renderSummary(R); renderAlloc(R); renderPlan(R); renderHouse(R); renderOA(R); renderNW(R);
   $('#sampleBanner').hidden = !state.sample;
 }
 
@@ -1264,7 +1340,7 @@ document.addEventListener('input', e=>{
     fillInputs();
   }
   if (el.dataset.k){ set(el.dataset.k, el.type==='number' ? (el.value===''?'':num(el.value)) : el.value); save(); if (pricedOK) snapshot(compute()); recompute(); return; }
-  const tr = el.closest('#holdTbl tbody tr');
+  const tr = el.closest('#holdTbl tbody tr, #valTbl tbody tr');
   if (tr && el.dataset.f){
     const h = state.holdings.find(x=>String(x.id)===tr.dataset.id); if(!h) return;
     const f = el.dataset.f;
@@ -1276,10 +1352,16 @@ document.addEventListener('change', e=>{
   const el = e.target;
   if (el.dataset.f==='ticker'){ el.value = el.value.trim().toUpperCase(); const tr = el.closest('tr'); const h = state.holdings.find(x=>String(x.id)===tr.dataset.id); h.ticker = el.value; save(); refresh(); }
 });
-$('#holdTbl').addEventListener('click', e=>{
+const rmRow = e=>{
   if (!e.target.classList.contains('rm')) return;
   const id = e.target.closest('tr').dataset.id;
-  state.holdings = state.holdings.filter(h=>String(h.id)!==id); save(); renderHoldings(); recompute();
+  state.holdings = state.holdings.filter(h=>String(h.id)!==id); save(); renderHoldings(); renderValTbl(); recompute();
+};
+$('#holdTbl').addEventListener('click', rmRow); $('#valTbl').addEventListener('click', rmRow);
+$('#addVal').addEventListener('click', ()=>{
+  const id = Math.max(0, ...state.holdings.map(h=>h.id))+1;
+  state.holdings.push({id, ticker:'VWRA.L', platform:'StashAway', account:'SRS', cls:'Global Equity', type:'ETF', byValue:true, deposit:'', value:'', units:'', cost:''});
+  save(); renderValTbl(); recompute(); refresh();
 });
 $('#addRow').addEventListener('click', ()=>{
   const t = $('#newTicker').value.trim().toUpperCase(); if(!t) { $('#newTicker').focus(); return; }
@@ -1298,12 +1380,12 @@ $('#autoRefresh').checked = !!state.auto; setAuto(state.auto);
 $('#autoRefresh').addEventListener('change', e=>{ state.auto = e.target.checked; save(); setAuto(state.auto); });
 
 $('#clearSample').addEventListener('click', ()=>{
-  state.holdings.forEach(h=>{ h.units=''; h.cost=''; h.costFx=''; h.manual=''; h.platform=''; });
+  state.holdings.forEach(h=>{ h.units=''; h.cost=''; h.costFx=''; h.manual=''; h.platform=''; h.deposit=''; h.value=''; });
   for (const k of ['savings','mmf','srsCash','srsOther','cpfOA','cpfSA','cpfMA']) state.cash[k] = 0;
-  state.sample = false; save(); renderHoldings(); fillInputs(); recompute();
+  state.sample = false; save(); renderHoldings(); renderValTbl(); fillInputs(); recompute();
 });
 $('#resetBtn').addEventListener('click', e=>{
-  if (e.target.dataset.armed){ state = clone(SAMPLE); save(); renderHoldings(); renderTargetsInputs(); fillInputs(); recompute(); refresh(); e.target.textContent='Reset to sample'; delete e.target.dataset.armed; return; }
+  if (e.target.dataset.armed){ state = clone(SAMPLE); save(); renderHoldings(); renderValTbl(); renderTargetsInputs(); fillInputs(); recompute(); refresh(); e.target.textContent='Reset to sample'; delete e.target.dataset.armed; return; }
   e.target.dataset.armed = '1'; e.target.textContent = 'Click again to erase your data';
   setTimeout(()=>{ e.target.textContent='Reset to sample'; delete e.target.dataset.armed; }, 4000);
 });
@@ -1320,7 +1402,7 @@ $('#importFile').addEventListener('change', async e=>{
     const s = JSON.parse(await f.text());
     if (!Array.isArray(s.holdings)) throw new Error('Not a portfolio file');
     state = s; for (const k of ['cash','plan','targets','house']) state[k] = Object.assign({}, SAMPLE[k], state[k]||{});
-    save(); renderHoldings(); renderTargetsInputs(); fillInputs(); recompute(); refresh();
+    save(); renderHoldings(); renderValTbl(); renderTargetsInputs(); fillInputs(); recompute(); refresh();
     setStatus('ok','Imported ' + f.name);
   } catch(err){ setStatus('err','Import failed: ' + err.message); }
   e.target.value='';
@@ -1337,7 +1419,7 @@ function showTab(){
 window.addEventListener('hashchange', showTab);
 showTab();
 
-renderHoldings(); renderTargetsInputs(); fillInputs(); recompute(); refresh();
+renderHoldings(); renderValTbl(); renderTargetsInputs(); fillInputs(); recompute(); refresh();
 })();
 </script>
 </body>
