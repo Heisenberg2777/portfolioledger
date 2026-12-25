@@ -246,10 +246,10 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
       <div class="fields">
         <label>SRS cash (uninvested)<input data-k="cash.srsCash" type="number" step="100"></label>
         <label>SRS cash rate %<input data-k="cash.srsCashRate" type="number" step="0.05"></label>
-        <label>FSMOne bond fund (SRS)<input data-k="cash.srsOther" type="number" step="100" title="Current market value from FSMOne"></label>
+        <label>Other SRS bond fund (optional)<input data-k="cash.srsOther" type="number" step="100" title="Only if you still hold a bond fund in SRS"></label>
         <label>Bond fund return %<input data-k="cash.srsOtherRate" type="number" step="0.1"></label>
       </div>
-      <p class="note">Enter the bond fund's current market value from FSMOne. Any ETFs bought through SRS: set Account = SRS in the holdings table and they count here too.</p>
+      <p class="note">Leave the bond fund at 0 if you no longer hold one. SRS investments (ETFs, StashAway) go in the holdings tables with Account = SRS and count here automatically.</p>
     </div>
     <div class="card panel">
       <span class="eyebrow" style="color:var(--t3)">Tier 3 · CPF</span>
@@ -641,7 +641,7 @@ function compute(){
     {tier:1, name:'Savings account', access:'Same day', v:num(C.savings)},
     {tier:1, name:'Syfe Cash+ (MMF)', access:'T+1 to T+2 redemption', v:num(C.mmf)},
     {tier:2, name:'Listed equities (cash account)', access:'T+2 settlement, market price', v:liquidEq},
-    {tier:3, name:'SRS (cash + FSMOne bond fund)', access:'5% penalty + fully taxable if withdrawn before statutory age', v:num(C.srsCash)+num(C.srsOther)+srsEq},
+    {tier:3, name:'SRS (cash + investments)', access:'5% penalty + fully taxable if withdrawn before statutory age', v:num(C.srsCash)+num(C.srsOther)+srsEq},
     {tier:3, name:'CPF OA (incl. CPFIS)', access:'Housing, education, CPFIS only', v:num(C.cpfOA)+cpfisEq},
     {tier:3, name:'CPF SA', access:'Retirement; locked until 55', v:num(C.cpfSA)},
     {tier:3, name:'CPF MA', access:'Approved medical use only', v:num(C.cpfMA)}
@@ -781,7 +781,7 @@ function renderTargetsInputs(){
 function classTotals(R){
   const t = Object.fromEntries(CLASSES.map(c=>[c,0])), C = state.cash;
   R.H.forEach(x=>{ t[x.h.cls] = (t[x.h.cls]||0) + (x.c.value||0); });
-  t['Bonds'] += num(C.srsOther);                                   // FSMOne bond fund in SRS
+  t['Bonds'] += num(C.srsOther);                                   // optional SRS bond fund
   t['Cash']  += num(C.savings) + num(C.mmf) + num(C.srsCash);      // savings + Syfe Cash+ + SRS cash
   t['CPF']   += num(C.cpfOA) + num(C.cpfSA) + num(C.cpfMA);
   return t;
@@ -819,7 +819,7 @@ function project(R){
     {name:'Savings account', tier:1, v0:num(C.savings), r:mr(C.savingsRate), m:num(P.saveMonthly)*(1-share)},
     {name:'Syfe Cash+ (MMF)', tier:1, v0:num(C.mmf), r:mr(C.mmfRate), m:num(P.saveMonthly)*share},
     {name:'Listed equities (cash a/c)', tier:2, v0:R.liquidEq, r:mr(P.eqReturn), m:num(P.dca)},
-    {name:'SRS (incl. FSMOne bond fund)', tier:3, v0:num(C.srsCash)+num(C.srsOther)+R.srsEq, r:0, m:0, srs:true},
+    {name:'SRS (cash + investments)', tier:3, v0:num(C.srsCash)+num(C.srsOther)+R.srsEq, r:0, m:0, srs:true},
     {name:'CPF OA (incl. CPFIS)', tier:3, v0:num(C.cpfOA)+R.cpfisEq, r:mr(C.cpfOARate), m:num(P.oaMonthly)},
     {name:'CPF SA', tier:3, v0:num(C.cpfSA), r:mr(C.cpfSARate), m:num(P.saMonthly)},
     {name:'CPF MA', tier:3, v0:num(C.cpfMA), r:mr(C.cpfMARate), m:num(P.maMonthly)}
